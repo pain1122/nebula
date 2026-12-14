@@ -100,15 +100,19 @@ class BookingPaymentRiskTest extends TestCase
             'provider' => 'stripe',
         ]);
 
-        $this
+        $revision = $this
             ->actingAs($rootAdmin)
             ->withHeader('Origin', 'http://localhost:3000')
             ->withHeader('Referer', 'http://localhost:3000')
             ->withSession(['auth.password_confirmed_at' => time()])
-            ->putJson('/api/admin/reservations/'.$reservation->id.'/status', [
-                'status' => ReservationStatus::Confirmed->value,
-                'reason' => 'Confirm only after a verified payment',
-            ])
+            ->getJson('/api/admin/reservations/'.$reservation->id)
+            ->assertOk()->json('data.actions.revision');
+
+        $this->putJson('/api/admin/reservations/'.$reservation->id.'/status', [
+            'status' => ReservationStatus::Confirmed->value,
+            'reason' => 'Confirm only after a verified payment',
+            'expected_revision' => $revision,
+        ])
             ->assertStatus(422)
             ->assertJsonPath('errors.status.0', 'invalid_transition');
 

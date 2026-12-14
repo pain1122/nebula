@@ -44,8 +44,8 @@ export default function DoctorLocationEditor({
           currency: s.currency ?? "IRR",
         })) ?? [],
   );
-  const [reason, setReason] = useState(""),
-    [confirmed, setConfirmed] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  const [reason, setReason] = useState("");
   const optionRead = useClinicalRead(
     "/api/doctor/location-options?" + new URLSearchParams({ q: query, page: String(page) }),
     locationOptions,
@@ -53,12 +53,20 @@ export default function DoctorLocationEditor({
   const options = optionRead.data?.owner_id === practice.owner_id ? optionRead.data : null;
   const failed = optionRead.error || (!!optionRead.data && !options);
   const selected = options?.hospitals.find((h) => h.public_id === hospitalId);
+  const needsReason =
+    !!workplace &&
+    services.filter((service) => {
+      const current = workplace.services.find((item) => item.id === service.id);
+      return (
+        !current?.active || current.price !== service.price || current.currency !== service.currency
+      );
+    }).length > 1;
   const valid =
     options &&
     (workplace || selected) &&
     services.length > 0 &&
     services.length <= 30 &&
-    reason.trim().length > 0 &&
+    (!needsReason || reason.trim().length > 0) &&
     confirmed &&
     services.every(
       (s) =>
@@ -126,7 +134,7 @@ export default function DoctorLocationEditor({
                 if (!valid || !options) return;
                 const body = {
                   services,
-                  reason: reason.trim(),
+                  ...(needsReason ? { reason: reason.trim() } : {}),
                   confirmed: true,
                   expected_revision: practice.revision,
                   ...(!workplace && selected
@@ -305,17 +313,21 @@ export default function DoctorLocationEditor({
                     </div>
                   );
                 })}
-                <label className="form-label mt-3" htmlFor="doctor-location-reason">
-                  {t("adminManage.reason")}
-                </label>
-                <textarea
-                  id="doctor-location-reason"
-                  className="form-control"
-                  required
-                  maxLength={1000}
-                  value={reason}
-                  onChange={(event) => setReason(event.target.value)}
-                />
+                {needsReason && (
+                  <>
+                    <label className="form-label mt-3" htmlFor="doctor-location-reason">
+                      {t("adminManage.reason")}
+                    </label>
+                    <textarea
+                      id="doctor-location-reason"
+                      className="form-control"
+                      required
+                      maxLength={1000}
+                      value={reason}
+                      onChange={(event) => setReason(event.target.value)}
+                    />
+                  </>
+                )}
                 <label className="form-check my-3">
                   <input
                     className="form-check-input"

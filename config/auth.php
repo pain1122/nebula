@@ -111,12 +111,17 @@ return [
     |
     | Here you may define the number of seconds before a password confirmation
     | window expires and users are asked to re-enter their password via the
-    | confirmation screen. By default, the timeout lasts for three hours.
+    | confirmation screen. The default confirmation window is twelve hours.
     |
     */
 
-    'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
+    'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 43_200),
 
-    'high_authority_password_timeout' => env('AUTH_HIGH_AUTHORITY_PASSWORD_TIMEOUT', 900),
+    'high_authority_password_timeout' => env('AUTH_HIGH_AUTHORITY_PASSWORD_TIMEOUT', 43_200),
+
+    'patient_access' => [
+        'enabled' => env('PATIENT_ACCESS_ENABLED', false),
+        'panel_origin' => env('PATIENT_ACCESS_PANEL_ORIGIN', env('APP_URL')),
+    ],
 
 ];

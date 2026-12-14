@@ -288,8 +288,7 @@ function HospitalForm({
           is_active: true,
         },
   );
-  const [reason, setReason] = useState(""),
-    [confirmed, setConfirmed] = useState(false),
+  const [confirmed, setConfirmed] = useState(false),
     [created, setCreated] = useState<string | null>(null);
   const textKeys = [
     "name",
@@ -317,12 +316,11 @@ function HospitalForm({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            if (!confirmed || !reason.trim()) return;
+            if (!confirmed) return;
             const body = {
               ...Object.fromEntries(
                 Object.entries(data).filter(([key]) => key !== "public_id" && key !== "archived"),
               ),
-              reason: reason.trim(),
               confirmed: true,
               expected_revision: revision,
             };
@@ -425,19 +423,6 @@ function HospitalForm({
                   <span className="form-check-label">{t("onboarding.active")}</span>
                 </label>
               </div>
-              <div className="col-12">
-                <label className="form-label" htmlFor="hospital-reason">
-                  {t("adminManage.reason")}
-                </label>
-                <textarea
-                  id="hospital-reason"
-                  className="form-control"
-                  value={reason}
-                  required
-                  maxLength={1000}
-                  onChange={(event) => setReason(event.target.value)}
-                />
-              </div>
             </div>
             <label className="form-check my-3">
               <input
@@ -453,7 +438,7 @@ function HospitalForm({
             <button
               className="btn btn-primary"
               type="submit"
-              disabled={write.busy || write.uncertain || !confirmed || !reason.trim()}
+              disabled={write.busy || write.uncertain || !confirmed}
             >
               {t(write.busy ? "users.saving" : "users.save")}
             </button>

@@ -176,8 +176,10 @@ class PanelProfileContractTest extends TestCase
         $admin = $this->user('admin');
         $subject = $this->user();
         $before = $subject->getRawOriginal();
+        $payload = $this->payload($subject);
+        unset($payload['reason']);
         $this->stateful($admin)->withSession(['auth.password_confirmed_at' => time()])
-            ->putJson($this->path($subject), $this->payload($subject))->assertOk()
+            ->putJson($this->path($subject), $payload)->assertOk()
             ->assertJsonPath('data.user.name', 'Support Display');
         $after = $subject->fresh()->getRawOriginal();
         foreach (['password', 'email', 'phone', 'NID', 'birth_date', 'bio', 'account_state', 'patient_status'] as $field) {
@@ -188,7 +190,7 @@ class PanelProfileContractTest extends TestCase
         $this->assertSame($subject->id, $event->subject_id);
         $this->assertSame('admin.profile.display_name.updated', $event->action);
         $this->assertSame(['first_name' => 'Support', 'last_name' => 'Display'], $event->after);
-        $this->assertSame('Synthetic display correction', $event->reason);
+        $this->assertNull($event->reason);
     }
 
     public function test_unknown_sensitive_fields_are_rejected_including_empty_values(): void
@@ -202,12 +204,12 @@ class PanelProfileContractTest extends TestCase
         $this->assertDatabaseCount('audit_events', 0);
     }
 
-    public function test_stale_revision_missing_reason_and_noop_fail_without_audit(): void
+    public function test_stale_revision_malformed_reason_and_noop_fail_without_audit(): void
     {
         $subject = $this->user();
         $this->stateful($this->user('admin'))->withSession(['auth.password_confirmed_at' => time()]);
         $this->putJson($this->path($subject), [...$this->payload($subject), 'expected_revision' => str_repeat('0', 64)])->assertConflict();
-        $this->putJson($this->path($subject), [...$this->payload($subject), 'reason' => '   '])->assertUnprocessable();
+        $this->putJson($this->path($subject), [...$this->payload($subject), 'reason' => []])->assertUnprocessable();
         $this->putJson($this->path($subject), [...$this->payload($subject),
             'first_name' => $subject->first_name, 'last_name' => $subject->last_name])->assertUnprocessable();
         $this->assertDatabaseCount('audit_events', 0);
@@ -218,7 +220,9 @@ class PanelProfileContractTest extends TestCase
         $subject = $this->user();
         $this->stateful($this->user('admin'))->withSession([])
             ->putJson($this->path($subject), $this->payload($subject))->assertStatus(423);
-        $this->stateful($subject)->withSession(['auth.password_confirmed_at' => time() - 901])
+        $this->stateful($subject)->withSession([
+            'auth.password_confirmed_at' => time() - (int) config('auth.high_authority_password_timeout') - 1,
+        ])
             ->putJson('/api/panel-profile', $this->payload($subject))->assertStatus(423);
         $this->actingAs($subject, 'sanctum')->withHeader('Origin', '')->withHeader('Referer', '')
             ->putJson('/api/panel-profile', $this->payload($subject))->assertStatus(423);
@@ -312,7 +316,7 @@ class PanelProfileContractTest extends TestCase
 
     public function test_legacy_role_management_preserves_root_ownership_revision_and_audit(): void
     {
-        $subject = $this->user();
+        $subject = $this->user('doctor');
         $body = [...$this->payload($subject), 'role' => 'admin'];
         $this->stateful($this->user('admin'))->withSession(['auth.password_confirmed_at' => time()])
             ->putJson('/api/admin/users/'.$subject->id, $body)->assertForbidden();

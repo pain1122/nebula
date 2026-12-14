@@ -6,6 +6,7 @@ import { Card, CardBody, CardHeader, Col, Container, Row } from "reactstrap";
 import BreadCrumb from "../../Components/Common/BreadCrumb";
 import { useShellAuth } from "../../Layouts/ShellAuthContext";
 import { StatusBadge } from "../../modules/checkupino/feedback";
+import { SolarDateInput } from "../../modules/checkupino/forms";
 import {
   formatProductNumber,
   formatProductTimestamp,
@@ -325,15 +326,17 @@ const AdminReservations = () => {
                         </label>
                       ))}
                       {["from", "to"].map((key) => (
-                        <label key={key} className="form-label mb-0">
-                          {t(`adminReservations.filter.${key}`)}
-                          <input
-                            className="form-control"
-                            type="date"
+                        <div key={key}>
+                          <label className="form-label mb-0" htmlFor={`reservation-${key}`}>
+                            {t(`adminReservations.filter.${key}`)}
+                          </label>
+                          <SolarDateInput
+                            id={`reservation-${key}`}
+                            locale={locale}
                             value={String(filters[key] ?? "")}
-                            onChange={(event) => setFilter(key, event.target.value || undefined)}
+                            onValueChange={(date) => setFilter(key, date || undefined)}
                           />
-                        </label>
+                        </div>
                       ))}
                     </>
                   )}

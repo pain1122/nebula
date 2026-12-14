@@ -49,7 +49,6 @@ export const saveProfileName = async (
   body: {
     readonly first_name: string;
     readonly last_name: string;
-    readonly reason: string;
     readonly expected_revision: string;
   },
   signal?: AbortSignal,
@@ -62,7 +61,6 @@ export const saveProfileName = async (
     body: {
       first_name: body.first_name,
       last_name: body.last_name,
-      reason: body.reason,
       expected_revision: body.expected_revision,
     },
   });

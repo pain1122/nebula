@@ -47,7 +47,7 @@ class CatalogAdministration
     {
         abort_unless(isset(self::MODELS[$kind]) && in_array($operation, ['create', 'update', 'archive'], true), 404);
         $initial = $this->actor($request->user());
-        $rules = ['expected_revision' => ['required', 'string', 'regex:/\A[a-f0-9]{64}\z/'], 'reason' => ['required', 'string', 'max:1000'], 'confirmed' => ['required', 'accepted']];
+        $rules = ['expected_revision' => ['required', 'string', 'regex:/\A[a-f0-9]{64}\z/'], 'reason' => [$operation === 'archive' ? 'required' : 'nullable', 'string', 'max:1000'], 'confirmed' => ['required', 'accepted']];
         if ($operation === 'archive' && $kind === 'checkup-categories') {
             $rules += ['checkup_action' => ['required', Rule::in(['detach', 'reassign'])], 'replacement_category_id' => ['nullable', 'integer', 'min:1']];
         } elseif ($operation !== 'archive') {
@@ -67,10 +67,11 @@ class CatalogAdministration
             throw ValidationException::withMessages(['fields' => 'Unsupported catalog fields.']);
         }
         $data = validator($input, $rules)->validate();
-        $reason = trim($data['reason']);
-        if ($reason === '') {
+        $reason = trim($data['reason'] ?? '');
+        if ($operation === 'archive' && $reason === '') {
             throw ValidationException::withMessages(['reason' => 'A reason is required.']);
         }
+        $reason = $reason === '' ? null : $reason;
         try {
             $result = Cache::lock('checkupino:catalog-administration:v1', 120)->get(function () use ($request, $kind, $id, $operation, $initial, $data, $reason) {
                 return DB::transaction(function () use ($request, $kind, $id, $operation, $initial, $data, $reason) {
@@ -126,6 +127,10 @@ class CatalogAdministration
                         }
                         if ($kind === 'specialties') {
                             $parent = $values['parent_id'] ?? null;
+                            if ($row->exists && (int) $parent !== (int) $row->parent_id
+                                && $state['specialties']->contains('parent_id', $id) && $reason === null) {
+                                throw ValidationException::withMessages(['reason' => 'A reason is required when moving a specialty and its children.']);
+                            }
                             if ($parent) {
                                 $selected = $state['specialties']->firstWhere('id', $parent);
                                 if (! $selected || $selected->trashed() || ! $selected->is_active || (int) $parent === $id) {
@@ -198,7 +203,7 @@ class CatalogAdministration
         return $level;
     }
 
-    private function updateDescendantLevels(Request $request, User $actor, Specialty $row, Collection $rows, string $reason, string $batch): void
+    private function updateDescendantLevels(Request $request, User $actor, Specialty $row, Collection $rows, ?string $reason, string $batch): void
     {
         $rows = $rows->keyBy('id');
         $rows[$row->id] = $row;
@@ -292,7 +297,7 @@ class CatalogAdministration
         return collect($row->getAttributes())->only(['id', 'checkup_category_id', 'title', 'name', 'slug', 'description', 'price', 'currency', 'default_duration_minutes', 'is_active', 'parent_id', 'level', 'deleted_at'])->all();
     }
 
-    private function audit(Request $request, User $actor, Model $row, string $action, ?array $before, array $after, string $reason, string $batch): void
+    private function audit(Request $request, User $actor, Model $row, string $action, ?array $before, array $after, ?string $reason, string $batch): void
     {
         $critical = str_ends_with($action, 'archived') || in_array($action, ['admin.checkup.category_detached', 'admin.checkup.category_reassigned'], true);
         app(AuditLogger::class)->log(request: $request, actor: $actor, action: $action, subject: $row, riskLevel: $critical ? 'critical' : 'high', before: $before, after: $after, batchId: $batch, reason: $reason);

@@ -27,6 +27,7 @@ const deferred = <TValue>() => {
 const gateway = (overrides: Partial<SessionAuthGateway> = {}): SessionAuthGateway => ({
   currentUser: async () => user(),
   login: async () => user(),
+  loginWithPatientAccess: async () => user(["patient"]),
   logout: async () => undefined,
   ...overrides,
 });

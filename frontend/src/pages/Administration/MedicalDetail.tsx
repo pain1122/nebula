@@ -57,6 +57,7 @@ export default function MedicalDetail() {
     setTarget({
       title: t(`adminManage.${kind}`),
       method: "POST",
+      reasonRequired: true,
       path: `/api/admin/medical-requests/${requestId}/${kind === "review" ? "review" : kind === "publish" ? `reports/${reportId}/publish` : "reports"}`,
       body:
         kind === "draft"

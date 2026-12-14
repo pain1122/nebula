@@ -79,6 +79,15 @@ class AdminAuthorityBoundaryTest extends TestCase
             ->getJson('/api/admin/users/'.$admin->id)
             ->assertOk()
             ->assertJsonPath('data.user.role', UserRole::Admin->value);
+
+        $revision = app(\App\Services\PanelProfileService::class)->revision($admin);
+        $edit = ['role' => UserRole::Admin->value, 'first_name' => 'Updated', 'last_name' => $admin->last_name, 'expected_revision' => $revision];
+        $this->withSession($this->recentPasswordConfirmation())
+            ->putJson('/api/admin/users/'.$admin->id, $edit)
+            ->assertOk()->assertJsonPath('data.user.first_name', 'Updated');
+        $edit['expected_revision'] = app(\App\Services\PanelProfileService::class)->revision($admin->fresh());
+        $this->putJson('/api/admin/users/'.$admin->id, [...$edit, 'role' => UserRole::Patient->value])
+            ->assertUnprocessable()->assertJsonValidationErrors('reason');
     }
 
     private function userWithRole(UserRole $role, array $attributes = []): User

@@ -11,6 +11,8 @@ final class HealthCatalog
 
     public const LIFESTYLE = ['smoking', 'alcohol', 'low_activity', 'stress', 'family_history'];
 
+    public const RECOMMENDATION_ANSWER_FIELDS = ['conditions', 'smoking', 'low_activity', 'stress', 'pregnancy'];
+
     /** Stable IDs are never translated/reused. Retired entries remain resolvable. */
     public static function terms(): array
     {

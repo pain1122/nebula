@@ -46,13 +46,16 @@ class MarketplaceControlApiTest extends TestCase
             ->assertJsonPath('data.feature_override.feature_key', 'tenant.reports')
             ->assertJsonPath('data.feature_override.enabled', true);
 
-        $this->statefulRoot($root)
-            ->putJson('/api/admin/settings/booking.pending_hold_minutes', [
-                'scope_type' => 'platform',
-                'scope_key' => 'marketplace',
-                'value' => 45,
-                'reason' => 'Operations-approved hold duration',
-            ])
+        $revision = $this->statefulRoot($root)->getJson('/api/admin/settings/general')
+            ->assertOk()->json('meta.revision');
+        $this->putJson('/api/admin/settings/booking.pending_hold_minutes', [
+            'scope_type' => 'platform',
+            'scope_key' => 'marketplace',
+            'value' => 45,
+            'reason' => 'Operations-approved hold duration',
+            'confirmed' => true,
+            'expected_revision' => $revision,
+        ])
             ->assertOk()
             ->assertJsonPath('data.setting.value', 45);
 

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\QuestionnaireStatus;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -24,6 +25,7 @@ class Questionnaire extends Model
         'status',
         'cover_image_url',
         'content_html',
+        'intake_definition',
         'version',
         'published_at',
     ];
@@ -32,6 +34,7 @@ class Questionnaire extends Model
     {
         return [
             'status' => QuestionnaireStatus::class,
+            'intake_definition' => 'array',
             'published_at' => 'datetime',
         ];
     }
@@ -39,6 +42,11 @@ class Questionnaire extends Model
     public function uniqueIds(): array
     {
         return ['public_id'];
+    }
+
+    public function scopeScored(Builder $query): Builder
+    {
+        return $query->whereNull('questionnaires.intake_definition');
     }
 
     public function questions() { return $this->hasMany(QuestionnaireQuestion::class); }

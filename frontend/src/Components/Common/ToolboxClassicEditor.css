@@ -1,0 +1,53 @@
+[data-taxonomy-editor] .ck-editor__main > .ck-editor__editable {
+  height: 300px;
+  overflow-y: auto;
+}
+
+body.ck-fullscreen {
+  --ck-color-base-background: var(--vz-secondary-bg);
+  --ck-color-base-foreground: var(--vz-body-bg);
+  --ck-color-base-border: var(--vz-border-color);
+  --ck-color-text: var(--vz-body-color);
+  --ck-color-toolbar-background: var(--vz-tertiary-bg);
+  --ck-color-toolbar-border: var(--vz-border-color);
+  --ck-color-button-default-hover-background: var(--vz-secondary-bg);
+  --ck-color-button-on-background: var(--vz-secondary-bg);
+}
+
+.ck.ck-fullscreen__main-wrapper .ck-fullscreen__editable-wrapper {
+  flex: 1;
+  min-height: 0;
+}
+
+.ck.ck-fullscreen__main-wrapper .ck-fullscreen__editable {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  margin: 0;
+}
+
+.ck.ck-fullscreen__main-wrapper .ck-fullscreen__editable::after,
+.ck.ck-fullscreen__main-wrapper .ck-fullscreen__sidebar:empty,
+.ck.ck-fullscreen__main-wrapper .ck-fullscreen__right-edge:empty {
+  display: none;
+}
+
+body.ck-fullscreen
+  .ck.ck-fullscreen__main-wrapper
+  .ck-fullscreen__editable
+  > .ck.ck-editor__editable {
+  width: 100%;
+  max-width: none;
+  min-height: 100% !important;
+  padding: clamp(1rem, 3vw, 2.5rem);
+  border: 0;
+  background-color: var(--ck-color-base-background);
+  color: var(--ck-color-text);
+  box-shadow: none;
+}
+
+/* The article File Manager opens in a separate dialog while the editor is expanded. */
+body.ck-fullscreen [data-overlay="dialog"]:has([data-article-file-manager]) {
+  position: relative;
+  z-index: calc(var(--ck-z-dialog) + 1);
+}

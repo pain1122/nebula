@@ -1,9 +1,9 @@
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
-import "../../i18n";
+import i18n from "../../i18n";
 import Login from "./Login";
 
 const { useProfile } = vi.hoisted(() => ({
@@ -19,6 +19,19 @@ const { useProfile } = vi.hoisted(() => ({
 vi.mock("../../Components/Hooks/UserHooks", () => ({ useProfile }));
 
 describe("Velzon login integration", () => {
+  it("links to the panel registration page", () => {
+    render(
+      <MemoryRouter basename="/panel" initialEntries={["/panel/login"]}>
+        <Login />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("link", { name: i18n.t("product.auth.signup") })).toHaveAttribute(
+      "href",
+      "/panel/register",
+    );
+  });
+
   it("retains typed field values after React releases each change event", async () => {
     const user = userEvent.setup();
     const { container } = render(

@@ -1,4 +1,5 @@
 import { defineProductModule, type RouteLoader } from "../../core";
+import { educationSections } from "./education/sections";
 
 export interface CheckupinoRouteLoaders {
   readonly recommendationRules: RouteLoader;
@@ -6,12 +7,16 @@ export interface CheckupinoRouteLoaders {
   readonly recommendationRuleDetail: RouteLoader;
   readonly patientArticles: RouteLoader;
   readonly patientArticleDetail: RouteLoader;
+  readonly educationSection: RouteLoader;
+  readonly educationArticle: RouteLoader;
   readonly articles: RouteLoader;
   readonly articleCreate: RouteLoader;
   readonly articleDetail: RouteLoader;
   readonly articleTaxonomies: RouteLoader;
   readonly home: RouteLoader;
   readonly login: RouteLoader;
+  readonly register: RouteLoader;
+  readonly patientAccess: RouteLoader;
   readonly users: RouteLoader;
   readonly doctors: RouteLoader;
   readonly patients: RouteLoader;
@@ -153,6 +158,14 @@ export const createCheckupinoModule = (loaders: CheckupinoRouteLoaders) =>
         routeId: "patient.articles",
         section: "product",
       },
+      ...educationSections.map(({ key, icon }, index) => ({
+        id: `patient-education-${key}`,
+        icon,
+        labelKey: `education.sections.${key}`,
+        order: 26 + index,
+        routeId: `patient.education.${key}`,
+        section: "product" as const,
+      })),
       {
         icon: "ri-calendar-line",
         id: "patient-reservations",
@@ -183,7 +196,7 @@ export const createCheckupinoModule = (loaders: CheckupinoRouteLoaders) =>
         id: "recommendations.rules",
         path: "recommendation-rules",
         load: loaders.recommendationRules,
-        access: { audience: "authenticated", roles: ["admin", "root-admin", "doctor"] },
+        access: { audience: "authenticated", roles: ["root-admin"] },
         breadcrumbs: [],
         titleKey: "recommendationRules.title",
       },
@@ -191,7 +204,7 @@ export const createCheckupinoModule = (loaders: CheckupinoRouteLoaders) =>
         id: "recommendations.create",
         path: "recommendation-rules/new",
         load: loaders.recommendationRuleCreate,
-        access: { audience: "authenticated", roles: adminRoles },
+        access: { audience: "authenticated", roles: ["root-admin"] },
         breadcrumbs: [{ labelKey: "recommendationRules.title", routeId: "recommendations.rules" }],
         titleKey: "recommendationRules.new",
       },
@@ -199,7 +212,7 @@ export const createCheckupinoModule = (loaders: CheckupinoRouteLoaders) =>
         id: "recommendations.detail",
         path: "recommendation-rules/:ruleId",
         load: loaders.recommendationRuleDetail,
-        access: { audience: "authenticated", roles: ["admin", "root-admin", "doctor"] },
+        access: { audience: "authenticated", roles: ["root-admin"] },
         breadcrumbs: [{ labelKey: "recommendationRules.title", routeId: "recommendations.rules" }],
         titleKey: "recommendationRules.title",
       },
@@ -275,6 +288,22 @@ export const createCheckupinoModule = (loaders: CheckupinoRouteLoaders) =>
         load: loaders.login,
         path: "login",
         titleKey: "routes.auth.login",
+      },
+      {
+        access: { audience: "guest" },
+        breadcrumbs: [],
+        id: "auth.register",
+        load: loaders.register,
+        path: "register",
+        titleKey: "product.register.title",
+      },
+      {
+        access: { audience: "guest" },
+        breadcrumbs: [],
+        id: "auth.patient-access",
+        load: loaders.patientAccess,
+        path: "patient-access",
+        titleKey: "product.auth.patientAccess.title",
       },
       {
         access: { audience: "authenticated", roles: ["patient", "doctor", "admin", "root-admin"] },
@@ -372,6 +401,22 @@ export const createCheckupinoModule = (loaders: CheckupinoRouteLoaders) =>
         load: loaders.patientArticleDetail,
         path: "my/articles/:articleId",
         titleKey: "patientArticles.article",
+      },
+      ...educationSections.map(({ key }) => ({
+        access: { audience: "authenticated" as const, roles: ["patient"] },
+        breadcrumbs: [],
+        id: `patient.education.${key}`,
+        load: loaders.educationSection,
+        path: `my/education/${key}`,
+        titleKey: `education.sections.${key}`,
+      })),
+      {
+        access: { audience: "authenticated", roles: ["patient"] },
+        breadcrumbs: [],
+        id: "patient.education-article",
+        load: loaders.educationArticle,
+        path: "my/education/articles/:articleId",
+        titleKey: "education.title",
       },
       {
         access: { audience: "authenticated", roles: ["patient"] },

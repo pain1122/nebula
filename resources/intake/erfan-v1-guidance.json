@@ -1,0 +1,474 @@
+{
+  "q16": {
+    "swallowing": {
+      "en": "Tell your care team promptly about trouble swallowing and ask what is safe to eat or drink.",
+      "fa": "مشکل بلع را زود به تیم درمان اطلاع دهید و بپرسید مصرف چه غذاها و نوشیدنی‌هایی برایتان بی‌خطر است."
+    },
+    "weight_loss": {
+      "en": "Tell the team how much weight you lost and when, and ask about a nutrition review.",
+      "fa": "به تیم درمان بگویید چه مقدار وزن کم کرده‌اید و از چه زمانی. بپرسید آیا ارزیابی تغذیه لازم است."
+    },
+    "appetite": {
+      "en": "Tell the team how much less you have been eating and ask about meals you can manage.",
+      "fa": "به تیم درمان بگویید چقدر کمتر غذا می‌خورید و برای انتخاب وعده‌های مناسب کمک بگیرید."
+    },
+    "chewing": {
+      "en": "Tell the team which foods are hard to chew and ask about suitable food textures.",
+      "fa": "به تیم درمان بگویید جویدن چه غذاهایی دشوار است و بپرسید چه بافت غذایی برایتان مناسب است."
+    }
+  },
+  "q22": {
+    "yes": {
+      "en": "Tell the care team you are pregnant and ask them to review the care plan with you.",
+      "fa": "بارداری را به تیم درمان اطلاع دهید و از آن‌ها بخواهید برنامه مراقبت را با شما مرور کنند."
+    },
+    "possible": {
+      "en": "Tell the care team you may be pregnant before planned tests or treatment so they can check with you.",
+      "fa": "پیش از آزمایش یا درمان برنامه‌ریزی‌شده، احتمال بارداری را به تیم درمان اطلاع دهید تا آن را بررسی کنند."
+    }
+  },
+  "q01": {
+    "yes": {
+      "en": "Ask what blood pressure readings to track at home and when to follow up.",
+      "fa": "بپرسید فشار خون را در خانه چگونه پیگیری کنید و چه زمانی برای بررسی مراجعه کنید."
+    }
+  },
+  "q02": {
+    "type_1": {
+      "en": "Ask your team to review your glucose monitoring and insulin instructions before discharge.",
+      "fa": "پیش از ترخیص از تیم درمان بخواهید روش پایش قند خون و دستور مصرف انسولین را با شما مرور کنند."
+    },
+    "type_2": {
+      "en": "Ask the team to review your blood sugar checks, medicine schedule and follow-up plan.",
+      "fa": "از تیم درمان بخواهید زمان بررسی قند خون، برنامه مصرف دارو و پیگیری را با شما مرور کنند."
+    },
+    "diabetes_unspecified": {
+      "en": "Ask your team to clarify the type of diabetes and explain your monitoring plan.",
+      "fa": "از تیم درمان بخواهید نوع دیابت و برنامه پایش قند خون شما را توضیح دهند."
+    },
+    "prediabetes": {
+      "en": "Ask when to recheck your blood sugar and which daily habits to work on first.",
+      "fa": "بپرسید چه زمانی دوباره قند خون را بررسی کنید و تغییر کدام عادت روزانه را در اولویت بگذارید."
+    }
+  },
+  "q03": {
+    "yes": {
+      "en": "Ask what your blood lipid results mean for your care and when they should be reviewed again.",
+      "fa": "بپرسید نتیجه چربی خون چه اثری بر برنامه مراقبت شما دارد و چه زمانی باید دوباره بررسی شود."
+    }
+  },
+  "q04": {
+    "yes": {
+      "en": "Ask for a weight and nutrition plan that fits your health and mobility.",
+      "fa": "از تیم درمان بخواهید برنامه‌ای برای وزن و تغذیه متناسب با وضعیت سلامت و توان حرکتی شما پیشنهاد دهند."
+    }
+  },
+  "q05": {
+    "coronary_disease": {
+      "en": "Ask about safe activity, symptom warning signs and your follow-up plan for coronary artery disease.",
+      "fa": "درباره فعالیت ایمن، علائم هشدار و برنامه پیگیری بیماری عروق کرونر بپرسید."
+    },
+    "heart_attack": {
+      "en": "Tell your team about your past heart attack and ask whether cardiac rehabilitation or follow-up is appropriate.",
+      "fa": "سابقه سکته قلبی را به تیم درمان بگویید و درباره نیاز به پیگیری یا توان‌بخشی قلبی بپرسید."
+    },
+    "heart_failure": {
+      "en": "Ask which heart failure symptom changes to report promptly and whom to contact.",
+      "fa": "بپرسید تغییر کدام علائم نارسایی قلبی را باید زود گزارش کنید و با چه کسی تماس بگیرید."
+    },
+    "stroke_tia": {
+      "en": "Ask for a follow-up and rehabilitation plan suited to your stroke or TIA history.",
+      "fa": "درباره برنامه پیگیری و توان‌بخشی متناسب با سابقه سکته مغزی یا حمله گذرای مغزی بپرسید."
+    },
+    "other_cardiovascular": {
+      "en": "Tell the team which heart or blood vessel condition you have and ask who will follow it after discharge.",
+      "fa": "نوع بیماری قلبی یا عروقی خود را بگویید و بپرسید پس از ترخیص چه کسی آن را پیگیری می‌کند."
+    },
+    "asthma": {
+      "en": "Ask the team to review how you use your inhalers and what to do if asthma symptoms worsen.",
+      "fa": "از تیم درمان بخواهید روش استفاده از اسپری‌ها و اقدام مناسب در صورت تشدید علائم آسم را مرور کنند."
+    },
+    "copd": {
+      "en": "Ask for a plan for worsening COPD symptoms and review your inhaler technique with the team.",
+      "fa": "درباره اقدام مناسب هنگام تشدید علائم بیماری مزمن انسدادی ریه بپرسید و روش استفاده از اسپری را مرور کنید."
+    },
+    "kidney": {
+      "en": "Ask your team to check that your medicines and nutrition plan fit your kidney condition.",
+      "fa": "از تیم درمان بخواهید سازگاری داروها و برنامه تغذیه را با وضعیت کلیه شما بررسی کنند."
+    },
+    "liver": {
+      "en": "Ask the team to review medicines and supplements with your liver condition in mind.",
+      "fa": "از تیم درمان بخواهید داروها و مکمل‌ها را با توجه به وضعیت کبد شما بررسی کنند."
+    },
+    "thyroid": {
+      "en": "Ask when your thyroid tests should be reviewed and how to take any thyroid medicine you use.",
+      "fa": "بپرسید آزمایش تیروئید چه زمانی باید بررسی شود و اگر داروی تیروئید مصرف می‌کنید، روش مصرف آن چیست."
+    },
+    "cancer": {
+      "en": "Tell the team about current or previous cancer treatment and ask who will coordinate your follow-up.",
+      "fa": "درمان فعلی یا پیشین سرطان را به تیم درمان بگویید و بپرسید چه کسی پیگیری را هماهنگ می‌کند."
+    },
+    "osteoporosis": {
+      "en": "Ask about fall prevention and activity that is safe for your bones.",
+      "fa": "درباره پیشگیری از زمین‌خوردن و فعالیت مناسب برای وضعیت استخوان‌هایتان بپرسید."
+    },
+    "neurological": {
+      "en": "Explain how your neurological condition affects daily activities and ask what support is available.",
+      "fa": "توضیح دهید بیماری عصبی چگونه بر کارهای روزمره اثر می‌گذارد و درباره حمایت‌های موجود بپرسید."
+    },
+    "psychiatric": {
+      "en": "Ask to review your mental health care and the support contacts you can use after discharge.",
+      "fa": "از تیم درمان بخواهید مراقبت سلامت روان و راه‌های دریافت کمک پس از ترخیص را با شما مرور کنند."
+    },
+    "other": {
+      "en": "Tell the team the name of the other chronic condition and who usually manages it.",
+      "fa": "نام بیماری مزمن دیگر و فردی را که معمولاً درمان آن را پیگیری می‌کند، به تیم درمان بگویید."
+    }
+  },
+  "q06": {
+    "early_heart_disease": {
+      "en": "Share which close relative had early heart disease and how old they were when it started.",
+      "fa": "بگویید کدام خویشاوند نزدیک زودتر دچار بیماری قلبی شده و هنگام شروع بیماری چند سال داشته است."
+    },
+    "stroke": {
+      "en": "Tell the team which relative had a stroke and ask whether it affects your prevention plan.",
+      "fa": "بگویید کدام خویشاوند سکته مغزی داشته و بپرسید آیا این سابقه بر برنامه پیشگیری شما اثر دارد."
+    },
+    "diabetes": {
+      "en": "Share the diabetes history in your family and ask when to review your own blood sugar.",
+      "fa": "سابقه دیابت در خانواده را بگویید و درباره زمان بررسی قند خون خود بپرسید."
+    },
+    "cancer": {
+      "en": "Tell the team the type of cancer in your family and the relative's age at diagnosis, if known.",
+      "fa": "در صورت اطلاع، نوع سرطان در خانواده و سن خویشاوند هنگام تشخیص را به تیم درمان بگویید."
+    },
+    "other": {
+      "en": "Tell your team which other condition runs in the family and which relative had it.",
+      "fa": "نوع بیماری دیگر در خانواده و خویشاوند مبتلا را به تیم درمان بگویید."
+    }
+  },
+  "q07": {
+    "daily": {
+      "en": "Tell the team you use tobacco daily and ask for help with cravings and a quit plan.",
+      "fa": "مصرف روزانه دخانیات را به تیم درمان بگویید و برای مدیریت میل به مصرف و برنامه ترک کمک بگیرید."
+    },
+    "occasional": {
+      "en": "Ask for help avoiding tobacco in the situations where you still use it.",
+      "fa": "برای پرهیز از دخانیات در موقعیت‌هایی که هنوز مصرف می‌کنید، از تیم درمان کمک بگیرید."
+    },
+    "former": {
+      "en": "Tell the team when you stopped and what you used so your tobacco history is recorded.",
+      "fa": "نوع دخانیات و زمان ترک را به تیم درمان بگویید تا سابقه مصرف ثبت شود."
+    }
+  },
+  "q08": {
+    "yes": {
+      "en": "Ask how to reduce secondhand smoke exposure at home or work.",
+      "fa": "بپرسید چگونه می‌توانید مواجهه با دود دخانیات دیگران را در خانه یا محل کار کمتر کنید."
+    }
+  },
+  "q09": {
+    "current": {
+      "en": "Tell the care team what substance you use and when you last used it so they can plan your care.",
+      "fa": "نوع ماده و زمان آخرین مصرف را به تیم درمان بگویید تا مراقبت شما را برنامه‌ریزی کنند."
+    },
+    "former": {
+      "en": "Tell the team when you stopped using the substance and what ongoing support would help you.",
+      "fa": "زمان ترک ماده و نوع حمایتی را که برای ادامه ترک نیاز دارید، به تیم درمان بگویید."
+    }
+  },
+  "q10": {
+    "yes": {
+      "en": "Tell the care team how much and how often you drink alcohol, and when you last drank.",
+      "fa": "مقدار، دفعات و زمان آخرین مصرف الکل را به تیم درمان بگویید."
+    }
+  },
+  "tobacco_products": {
+    "cigarette": {
+      "en": "Share how many cigarettes you usually smoked and for how many years, if you know.",
+      "fa": "در صورت اطلاع، تعداد معمول سیگار و تعداد سال‌های مصرف را به تیم درمان بگویید."
+    },
+    "hookah": {
+      "en": "Tell the team how often you have used hookah so it is included in your tobacco history.",
+      "fa": "دفعات مصرف قلیان را به تیم درمان بگویید تا در سابقه دخانیات ثبت شود."
+    },
+    "other": {
+      "en": "Name the other tobacco product and describe how often you use or used it.",
+      "fa": "نام فرآورده دیگر دخانی و دفعات مصرف فعلی یا گذشته آن را بگویید."
+    }
+  },
+  "q11": {
+    "low_produce": {
+      "en": "Ask which fruits and vegetables fit your diet and any current food restrictions.",
+      "fa": "بپرسید کدام میوه‌ها و سبزی‌ها با برنامه غذایی و محدودیت‌های فعلی شما سازگارند."
+    },
+    "salty_food": {
+      "en": "Ask which salty foods you could replace within your meal plan.",
+      "fa": "بپرسید در برنامه غذایی خود چه جایگزینی برای خوراکی‌های پرنمک داشته باشید."
+    },
+    "sweetened": {
+      "en": "Ask about alternatives to the sweets or sweetened drinks you have most often.",
+      "fa": "برای شیرینی‌ها یا نوشیدنی‌های شیرینی که بیشتر مصرف می‌کنید، درباره جایگزین مناسب بپرسید."
+    },
+    "processed": {
+      "en": "Ask for convenient alternatives to fast food and processed meat that fit your meals.",
+      "fa": "درباره جایگزین‌های ساده و مناسب برای فست‌فود و گوشت‌های فرآوری‌شده بپرسید."
+    },
+    "fried": {
+      "en": "Ask which cooking methods could replace frying in the meals you usually eat.",
+      "fa": "بپرسید در وعده‌های معمول خود از چه روش پختی به جای سرخ کردن استفاده کنید."
+    },
+    "saturated": {
+      "en": "Ask which cooking fats and oils fit your nutrition plan.",
+      "fa": "بپرسید چه چربی‌ها و روغن‌هایی برای پخت‌وپز با برنامه تغذیه شما سازگارند."
+    },
+    "low_grains": {
+      "en": "Ask which legumes or whole grains fit your nutrition plan and restrictions.",
+      "fa": "بپرسید کدام حبوبات یا غلات کامل با برنامه و محدودیت‌های غذایی شما سازگارند."
+    }
+  },
+  "q12": {
+    "less": {
+      "en": "Ask which activities are suitable for you and how to increase movement gradually.",
+      "fa": "بپرسید چه فعالیت‌هایی برایتان مناسب است و چگونه به‌تدریج تحرک را بیشتر کنید."
+    },
+    "almost_none": {
+      "en": "Tell the team you were rarely active before admission and ask for help getting started safely.",
+      "fa": "به تیم درمان بگویید پیش از بستری تقریباً تحرکی نداشتید و برای شروع ایمن کمک بگیرید."
+    },
+    "limited": {
+      "en": "Tell the team what limits your movement and ask about assistance or rehabilitation.",
+      "fa": "به تیم درمان بگویید چه چیزی حرکت شما را محدود می‌کند و درباره کمک حرکتی یا توان‌بخشی بپرسید."
+    }
+  },
+  "q13": {
+    "air": {
+      "en": "Tell the team when and where you encounter air pollution and ask how to reduce exposure.",
+      "fa": "زمان و محل مواجهه با آلودگی هوا را بگویید و درباره راه کاهش مواجهه بپرسید."
+    },
+    "dust": {
+      "en": "Describe the smoke or dust exposure and ask what workplace or home protection is suitable.",
+      "fa": "مواجهه با دود یا گردوغبار را توضیح دهید و بپرسید چه اقدام محافظتی در خانه یا محل کار مناسب است."
+    },
+    "chemical": {
+      "en": "Tell the team which chemicals you encounter and whether symptoms occur around them.",
+      "fa": "نام موادی را که با آن‌ها در تماس هستید بگویید و توضیح دهید آیا هنگام مواجهه علائمی دارید."
+    },
+    "other": {
+      "en": "Describe the exposure, where it happens and how often, so the team can review it.",
+      "fa": "نوع مواجهه، محل و دفعات آن را توضیح دهید تا تیم درمان آن را بررسی کند."
+    }
+  },
+  "q14": {
+    "pauses": {
+      "en": "Tell the care team about breathing pauses during sleep and ask if a sleep assessment is appropriate.",
+      "fa": "وقفه تنفسی هنگام خواب را به تیم درمان بگویید و بپرسید آیا ارزیابی خواب لازم است."
+    },
+    "insufficient": {
+      "en": "Tell the team whether falling asleep or staying asleep is difficult and ask about support.",
+      "fa": "توضیح دهید به خواب رفتن یا در خواب ماندن برایتان دشوار است و درباره راه‌های کمک بپرسید."
+    },
+    "quality": {
+      "en": "Describe what disrupts your sleep and how rested you feel when you wake.",
+      "fa": "توضیح دهید چه چیزی خواب شما را مختل می‌کند و پس از بیداری چقدر احساس استراحت دارید."
+    },
+    "snoring": {
+      "en": "Mention loud snoring to your team, including any concerns noticed by someone who observes your sleep.",
+      "fa": "خروپف شدید و مشاهدات فردی را که خواب شما را دیده است به تیم درمان بگویید."
+    },
+    "sleepiness": {
+      "en": "Tell the team if daytime sleepiness affects your daily activities and ask about possible causes.",
+      "fa": "اگر خواب‌آلودگی روزانه بر کارهایتان اثر می‌گذارد، آن را مطرح کنید و درباره علت‌های احتمالی بپرسید."
+    }
+  },
+  "q15": {
+    "stress": {
+      "en": "Tell the team what is causing stress and ask which support is available during recovery.",
+      "fa": "عوامل استرس‌زا را با تیم درمان در میان بگذارید و درباره حمایت در دوره بهبودی بپرسید."
+    },
+    "anxiety": {
+      "en": "Explain when anxiety becomes difficult to manage and ask for coping support.",
+      "fa": "توضیح دهید اضطراب چه زمانی آزاردهنده می‌شود و برای مدیریت آن کمک بگیرید."
+    },
+    "sadness": {
+      "en": "Tell the team how long low mood has lasted and ask about mental health support.",
+      "fa": "مدت تداوم احساس غم را به تیم درمان بگویید و درباره حمایت سلامت روان بپرسید."
+    },
+    "interest": {
+      "en": "Tell the team which daily activities you no longer enjoy and ask them to review that change with you.",
+      "fa": "بگویید علاقه به کدام فعالیت‌های روزمره کمتر شده و از تیم درمان بخواهید این تغییر را با شما بررسی کنند."
+    }
+  },
+  "q17": {
+    "condition": {
+      "en": "Ask for a plain-language explanation of your condition and what it means for daily care.",
+      "fa": "بخواهید بیماری و اثر آن بر مراقبت روزمره را به زبان ساده توضیح دهند."
+    },
+    "treatment": {
+      "en": "Ask what the treatment options involve and which option the team recommends for you.",
+      "fa": "بپرسید هر گزینه درمانی شامل چه مراحلی است و تیم درمان کدام گزینه را برای شما پیشنهاد می‌کند."
+    },
+    "medications": {
+      "en": "Ask to review what each medicine is for and how and when to take it.",
+      "fa": "بخواهید کاربرد هر دارو و روش و زمان مصرف آن را با شما مرور کنند."
+    },
+    "warnings": {
+      "en": "Ask which warning signs to look for and whom to contact if they occur.",
+      "fa": "بپرسید مراقب کدام علائم هشدار باشید و در صورت بروز آن‌ها با چه کسی تماس بگیرید."
+    },
+    "nutrition": {
+      "en": "Ask for practical examples of meals that fit your condition and diet.",
+      "fa": "از تیم درمان نمونه وعده‌هایی را بخواهید که با بیماری و برنامه غذایی شما سازگارند."
+    },
+    "activity": {
+      "en": "Ask which activities are safe during your recovery and how to build up gradually.",
+      "fa": "بپرسید در دوره بهبودی چه فعالیت‌هایی ایمن است و چگونه می‌توانید به‌تدریج آن‌ها را بیشتر کنید."
+    },
+    "home_care": {
+      "en": "Ask what to do at home each day and what changes to report.",
+      "fa": "بپرسید هر روز در خانه چه مراقبت‌هایی انجام دهید و چه تغییراتی را باید اطلاع دهید."
+    },
+    "discharge": {
+      "en": "Ask for the discharge instructions and a contact for questions once you are home.",
+      "fa": "دستورهای ترخیص و راه تماس برای پرسش‌های بعد از بازگشت به خانه را بخواهید."
+    }
+  },
+  "q18": {
+    "forget": {
+      "en": "Ask about a reminder system that fits your medicine schedule and what to do after a missed dose.",
+      "fa": "درباره یادآور متناسب با برنامه دارو و اقدام مناسب پس از فراموش کردن یک نوبت بپرسید."
+    },
+    "instructions": {
+      "en": "Ask a clinician or pharmacist to go through the medicine labels and schedule with you.",
+      "fa": "از پزشک یا داروساز بخواهید برچسب داروها و برنامه مصرف را با شما مرور کند."
+    },
+    "effects": {
+      "en": "Describe what you felt and when it started, and ask the team to check whether a medicine could be involved.",
+      "fa": "علائم و زمان شروع آن‌ها را توضیح دهید و بخواهید تیم درمان ارتباط احتمالی با دارو را بررسی کند."
+    },
+    "change": {
+      "en": "Tell the team which medicines you changed or stopped and ask them to review your current plan.",
+      "fa": "تغییر یا قطع هر دارو را به تیم درمان اطلاع دهید و بخواهید برنامه فعلی را بررسی کنند."
+    },
+    "cost_access": {
+      "en": "Tell the team which medicines are hard to afford or obtain and ask about practical alternatives.",
+      "fa": "بگویید تهیه کدام دارو از نظر هزینه یا دسترسی دشوار است و درباره راه‌حل‌های عملی بپرسید."
+    },
+    "assistance": {
+      "en": "Ask who can help with your medicines and invite them to review the plan with you if possible.",
+      "fa": "بپرسید چه کسی می‌تواند در مصرف دارو کمک کند و در صورت امکان او را به مرور برنامه دعوت کنید."
+    }
+  },
+  "q19": {
+    "mobility": {
+      "en": "Ask the team to check what help or equipment you need to move around safely.",
+      "fa": "از تیم درمان بخواهید کمک یا وسیله لازم برای حرکت ایمن را بررسی کنند."
+    },
+    "daily": {
+      "en": "Tell the team which daily tasks are hard and plan what help you will need at home.",
+      "fa": "بگویید چه کارهای روزمره‌ای دشوار است و برای کمک لازم در خانه برنامه‌ریزی کنید."
+    },
+    "rehab": {
+      "en": "Ask whether rehabilitation or physiotherapy is suitable and how to arrange it.",
+      "fa": "بپرسید آیا توان‌بخشی یا فیزیوتراپی برایتان مناسب است و چگونه می‌توان آن را هماهنگ کرد."
+    },
+    "support": {
+      "en": "Name the person who could help at home and ask how to include them in discharge planning.",
+      "fa": "فردی را که می‌تواند در خانه کمک کند معرفی کنید و درباره مشارکت او در برنامه ترخیص بپرسید."
+    },
+    "medicines": {
+      "en": "Before discharge, ask where and when to obtain your medicines.",
+      "fa": "پیش از ترخیص بپرسید داروها را چه زمانی و از کجا تهیه کنید."
+    },
+    "follow_up": {
+      "en": "Ask the team to help book follow-up and discuss any travel or access problems.",
+      "fa": "از تیم درمان برای هماهنگی مراجعه بعدی کمک بگیرید و مشکل رفت‌وآمد یا دسترسی را مطرح کنید."
+    },
+    "understanding": {
+      "en": "Ask for plain-language instructions and go over the main steps with your care team.",
+      "fa": "دستورهای ساده و قابل‌فهم بخواهید و مراحل اصلی را با تیم درمان مرور کنید."
+    },
+    "social": {
+      "en": "Tell the team about financial or social barriers and ask who can help, such as a hospital social worker.",
+      "fa": "مشکلات مالی یا اجتماعی را مطرح کنید و بپرسید چه کسی، مانند مددکار بیمارستان، می‌تواند کمک کند."
+    }
+  },
+  "q20_screening": {
+    "not_enough": {
+      "en": "Ask which screening checks, if any, are appropriate for your age and health history.",
+      "fa": "بپرسید کدام بررسی‌های غربالگری با توجه به سن و سابقه سلامت برایتان مناسب است."
+    }
+  },
+  "q20_vaccination": {
+    "not_enough": {
+      "en": "Bring any vaccination records and ask which vaccinations are appropriate for you.",
+      "fa": "اگر سابقه واکسیناسیون دارید آن را همراه ببرید و درباره واکسن‌های مناسب برای خودتان بپرسید."
+    }
+  },
+  "q21": {
+    "bp_sugar_lipids": {
+      "en": "Ask which blood pressure, blood sugar or lipid results need follow-up first.",
+      "fa": "بپرسید پیگیری کدام نتیجه فشار خون، قند خون یا چربی خون در اولویت است."
+    },
+    "prevention": {
+      "en": "Ask which prevention steps matter most given your health and family history.",
+      "fa": "بپرسید با توجه به سلامت و سابقه خانوادگی، کدام اقدام پیشگیرانه برایتان اولویت دارد."
+    },
+    "weight": {
+      "en": "Tell the team what you want to achieve with your weight and ask for a realistic first step.",
+      "fa": "هدف خود درباره وزن را بگویید و برای یک قدم عملی و متناسب با شرایطتان راهنمایی بگیرید."
+    },
+    "nutrition": {
+      "en": "Ask for one change to start with in the meals you usually eat.",
+      "fa": "برای شروع، درباره یک تغییر قابل انجام در وعده‌های معمول خود راهنمایی بخواهید."
+    },
+    "activity": {
+      "en": "Ask what kind of movement you can start with safely.",
+      "fa": "بپرسید چه نوع تحرکی را می‌توانید به شکل ایمن شروع کنید."
+    },
+    "tobacco": {
+      "en": "Ask where you can get help with quitting tobacco during recovery and after discharge.",
+      "fa": "بپرسید در دوره بهبودی و بعد از ترخیص از کجا برای ترک دخانیات کمک بگیرید."
+    },
+    "substances": {
+      "en": "Tell the team you want help reducing or stopping use and ask for a safe support plan.",
+      "fa": "بگویید برای کاهش یا ترک مصرف کمک می‌خواهید و از تیم درمان برنامه حمایتی ایمن بخواهید."
+    },
+    "sleep": {
+      "en": "Describe the sleep problem you most want to address and ask about the next step.",
+      "fa": "مهم‌ترین مشکل خواب خود را توضیح دهید و درباره قدم بعدی بپرسید."
+    },
+    "mental_health": {
+      "en": "Tell the team which mental health concern matters most to you and ask about available support.",
+      "fa": "مهم‌ترین نگرانی سلامت روان خود را بیان کنید و درباره حمایت‌های موجود بپرسید."
+    },
+    "illness": {
+      "en": "Ask the team to explain what to expect from your illness during recovery.",
+      "fa": "از تیم درمان بخواهید توضیح دهند در دوره بهبودی بیماری چه روندی را انتظار داشته باشید."
+    },
+    "medication": {
+      "en": "Bring your medicine list and ask the team to review any questions or recent changes.",
+      "fa": "فهرست داروها را همراه داشته باشید و پرسش‌ها یا تغییرات اخیر را با تیم درمان مرور کنید."
+    },
+    "screening": {
+      "en": "Ask which of your screening records should be reviewed and when the next check is due.",
+      "fa": "بپرسید کدام سوابق غربالگری باید بررسی شود و نوبت بررسی بعدی چه زمانی است."
+    },
+    "vaccines": {
+      "en": "Ask your team to check your vaccination history and discuss the next steps with you.",
+      "fa": "از تیم درمان بخواهید سابقه واکسیناسیون و گام بعدی را با شما مرور کنند."
+    },
+    "rehab": {
+      "en": "Ask what rehabilitation could help you do and whom to contact to get started.",
+      "fa": "بپرسید توان‌بخشی در انجام چه کارهایی کمکتان می‌کند و برای شروع با چه کسی تماس بگیرید."
+    },
+    "discharge": {
+      "en": "Before going home, ask for a follow-up date and a number to call with care questions.",
+      "fa": "پیش از رفتن به خانه، زمان مراجعه بعدی و شماره تماس برای پرسش‌های مراقبتی را بگیرید."
+    },
+    "other": {
+      "en": "Explain what other support is most important to you and ask who can help.",
+      "fa": "توضیح دهید چه حمایت دیگری برایتان مهم است و بپرسید چه کسی می‌تواند کمک کند."
+    }
+  }
+}

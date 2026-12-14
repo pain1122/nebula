@@ -2,6 +2,7 @@
 
 namespace Tests\Unit\Content;
 
+use App\Services\Content\ArticleBodyPolicy;
 use App\Services\Content\ArticleContent;
 use App\Services\QuestionnaireRichTextSanitizer;
 use Illuminate\Validation\ValidationException;
@@ -87,7 +88,7 @@ class ArticleContentTest extends TestCase
 
     public function test_html_bound_matches_javascript_utf16_units_including_surrogate_pairs(): void
     {
-        $body = '<p>'.str_repeat('😀', 9996).'x</p>'; // Exactly20,000 UTF-16 code units.
+        $body = '<p>'.str_repeat('😀', 249996).'x</p>'; // Exactly 500,000 UTF-16 code units.
         $this->assertSame($body, $this->content()->prepare($this->input($body))['translations']['en']['body_html']);
         $this->expectException(ValidationException::class);
         $this->content()->prepare($this->input(str_replace('x', 'xx', $body)));
@@ -114,8 +115,10 @@ class ArticleContentTest extends TestCase
             'extra source keys' => [['source_links' => [['url' => 'https://example.test', 'label' => 'A', 'patient' => 'private']]]],
             'invalid utf8' => [['translations' => ['en' => ['body_html' => "\xc3\x28"]]]],
             'null byte' => [['translations' => ['en' => ['body_html' => "<p>bad\0value</p>"]]]],
-            'oversize body' => [['translations' => ['en' => ['body_html' => str_repeat('a', 20001)]]]],
-            'sanitized output expansion' => [['translations' => ['en' => ['body_html' => str_repeat('&', 5000)]]]],
+            'oversize body' => [['translations' => ['en' => ['body_html' => str_repeat('a', ArticleBodyPolicy::MAX_UTF16_UNITS + 1)]]]],
+            'sanitized output expansion' => [['translations' => ['en' => [
+                'body_html' => str_repeat('&', intdiv(ArticleBodyPolicy::MAX_UTF16_UNITS, strlen('&amp;')) + 1),
+            ]]]],
             'oversize title' => [['translations' => ['en' => ['title' => str_repeat('a', 201)]]]],
             'nonstring summary' => [['translations' => ['en' => ['summary' => ['bad']]]]],
         ];

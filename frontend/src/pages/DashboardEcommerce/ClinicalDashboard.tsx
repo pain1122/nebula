@@ -5,6 +5,7 @@ import { Card, CardBody, Col, Container, Row } from "reactstrap";
 import { useShellAuth } from "../../Layouts/ShellAuthContext";
 import { usePanelProfileQuery } from "../../modules/checkupino/profiles/api";
 import AppointmentCalendar from "./AppointmentCalendar";
+import PatientDashboard from "./PatientDashboard";
 import { ErrorState, LoadingState } from "../../modules/checkupino/feedback";
 import {
   formatProductNumber,
@@ -13,6 +14,11 @@ import {
 } from "../../modules/checkupino/preferences/localization";
 
 export default function ClinicalDashboard({ doctor }: { readonly doctor: boolean }) {
+  return doctor ? <DoctorDashboard /> : <PatientDashboard />;
+}
+
+function DoctorDashboard() {
+  const doctor = true;
   const [now] = useState(() => new Date().toISOString());
   const { userProfile } = useShellAuth();
   const { t, i18n } = useTranslation();

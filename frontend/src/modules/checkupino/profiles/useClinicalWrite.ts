@@ -30,7 +30,7 @@ export function useClinicalRead<T>(path: string, schema: z.ZodType<T>, enabled =
   };
 }
 
-export function useClinicalWrite(key: string) {
+export function useClinicalWrite(key: string, { confirmPassword = true } = {}) {
   const owner = adminAuthAuthority.getSnapshot().identity?.id;
   const storageKey = `checkupino.clinical.pending.v1.${owner}.${key}`;
   const password = useRecentPasswordDialogPrompt();
@@ -90,21 +90,22 @@ export function useClinicalWrite(key: string) {
       stale = false;
     try {
       let receipt: T | undefined;
-      await recentPasswordCoordinator.run(
-        async () => {
-          const current = await read(controller.signal);
-          if (current.revision !== expected) {
-            stale = true;
-            throw new Error("Revision changed");
-          }
-          controller.signal.throwIfAborted();
-          mark(true);
-          dispatched = true;
-          receipt = await save(controller.signal);
-        },
-        password.prompt,
-        { signal: controller.signal },
-      );
+      const submit = async () => {
+        const current = await read(controller.signal);
+        if (current.revision !== expected) {
+          stale = true;
+          throw new Error("Revision changed");
+        }
+        controller.signal.throwIfAborted();
+        mark(true);
+        dispatched = true;
+        receipt = await save(controller.signal);
+      };
+      if (confirmPassword) {
+        await recentPasswordCoordinator.run(submit, password.prompt, { signal: controller.signal });
+      } else {
+        await submit();
+      }
       mark(false);
       if (!controller.signal.aborted && receipt !== undefined) accepted(receipt);
     } catch (error) {

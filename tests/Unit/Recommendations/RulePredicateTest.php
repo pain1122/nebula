@@ -256,6 +256,25 @@ class RulePredicateTest extends TestCase
         }
     }
 
+    public function test_pregnancy_matches_only_with_applicable_gender_and_a_usable_answer(): void
+    {
+        $rule = self::definition(self::leaf('pregnancy'));
+        $health = self::health();
+        $health['provenance']['pregnancy'] = $health['provenance']['smoking'];
+        $this->assertSame(PredicateOutcome::Match, $this->outcome($rule, $health));
+        $this->assertSame(PredicateOutcome::InsufficientData, $this->outcome($rule, $health, '2026-12-06T12:00:00+03:30'));
+        foreach (['no' => PredicateOutcome::NoMatch, 'unknown' => PredicateOutcome::InsufficientData,
+            'declined' => PredicateOutcome::InsufficientData] as $answer => $expected) {
+            $health['provenance']['pregnancy']['value'] = $answer;
+            $this->assertSame($expected, $this->outcome($rule, $health));
+        }
+        $health['provenance']['pregnancy']['value'] = 'yes';
+        $health['provenance']['gender']['value'] = 'male';
+        $this->assertSame(PredicateOutcome::NoMatch, $this->outcome($rule, $health));
+        unset($health['provenance']['gender']);
+        $this->assertSame(PredicateOutcome::InsufficientData, $this->outcome($rule, $health));
+    }
+
     public function test_contradictory_or_wrong_kind_code_sets_are_unknown(): void
     {
         foreach ([['status' => 'no', 'codes' => ['condition.hypertension']],

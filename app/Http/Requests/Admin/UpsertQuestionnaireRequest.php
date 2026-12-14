@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Services\Intake\IntakeDefinition;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator;
 
 class UpsertQuestionnaireRequest extends FormRequest
@@ -28,8 +30,9 @@ class UpsertQuestionnaireRequest extends FormRequest
             'status' => ['nullable', Rule::in(['draft', 'published'])],
             'cover_image_url' => ['nullable', 'string', 'max:1024'],
             'content_html' => ['nullable', 'string', 'max:20000'],
-            'reason' => ['required', 'string', 'max:1000'],
-            'questions' => ['required', 'array', 'list', 'min:1', 'max:100'],
+            'reason' => ['nullable', 'string', 'max:1000'],
+            'intake_definition' => ['sometimes', 'array', 'prohibits:questions,recommendations'],
+            'questions' => ['required_without:intake_definition', 'array', 'list', 'min:1', 'max:100'],
             'questions.*' => ['array:text,sort_order,choices'],
             'questions.*.text' => ['required', 'string', 'max:2000'],
             'questions.*.sort_order' => ['nullable', 'integer'],
@@ -53,6 +56,19 @@ class UpsertQuestionnaireRequest extends FormRequest
     public function after(): array
     {
         return [function (Validator $validator): void {
+            $intake = $this->input('intake_definition');
+            if (is_array($intake) && $validator->errors()->isEmpty()) {
+                try {
+                    IntakeDefinition::validate($intake);
+                } catch (ValidationException $exception) {
+                    foreach ($exception->errors() as $field => $messages) {
+                        foreach ($messages as $message) {
+                            $validator->errors()->add($field, $message);
+                        }
+                    }
+                }
+            }
+
             $recommendations = $this->input('recommendations', []);
 
             if (! is_array($recommendations)) {

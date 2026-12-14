@@ -1,0 +1,24 @@
+{
+  "minimums": {
+    "sapiba-blood-pressure": 1,
+    "sapiba-diabetes": 1,
+    "sapiba-blood-fat": 1,
+    "sapiba-addiction": 3,
+    "sapiba-physical-activity": 1,
+    "sapiba-stress": 1,
+    "sapiba-sex-men": 1,
+    "sapiba-sex-women": 1,
+    "sapiba-pregnancy": 1
+  },
+  "questions": {
+    "q01": {"rule": "sapiba-blood-pressure", "scores": {"yes": 1, "no": 0}},
+    "q02": {"rule": "sapiba-diabetes", "scores": {"type_1": 1, "type_2": 1, "diabetes_unspecified": 1, "prediabetes": 0, "no": 0}},
+    "q03": {"rule": "sapiba-blood-fat", "scores": {"yes": 1, "no": 0}},
+    "q07": {"rule": "sapiba-addiction", "scores": {"daily": 2, "occasional": 2, "former": 0, "never": 0}},
+    "tobacco_products": {"rule": "sapiba-addiction", "scores": {"cigarette": 1, "hookah": 1, "other": 0}},
+    "q12": {"rule": "sapiba-physical-activity", "scores": {"less": 1, "almost_none": 1, "at_least": 0}},
+    "q15": {"rule": "sapiba-stress", "scores": {"stress": 1, "none": 0}},
+    "sex": {"rule": "sapiba-sex-men", "scores": {"male": 1, "female": 1}, "answer_rules": {"female": "sapiba-sex-women"}},
+    "q22": {"rule": "sapiba-pregnancy", "scores": {"yes": 1, "no": 0}}
+  }
+}

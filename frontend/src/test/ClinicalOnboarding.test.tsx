@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createInstance } from "i18next";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter } from "react-router-dom";
@@ -10,6 +10,7 @@ import fa from "../locales/fa.json";
 import DoctorCreate, { PatientCreate } from "../pages/Users/ClinicalAccountCreate";
 import { HospitalCreate } from "../pages/Administration/Hospitals";
 import DoctorLocationEditor from "../pages/Users/DoctorLocationEditor";
+import PatientIntake from "../pages/Questionnaire/PatientIntake";
 import { TransportError, classifyWireFailure } from "../modules/checkupino/api/wire";
 import { clinicalRequest, hospitalList } from "../modules/checkupino/profiles/onboarding";
 
@@ -78,6 +79,62 @@ const context = {
   specialties: [{ id: 1, name: "Synthetic specialty" }],
   verification_on_create: true,
 };
+const accounts = "/api/admin/clinical-accounts";
+const defaultIntakePath = accounts + "/health-intakes/default";
+const label = (text: string) => ({ en: text, fa: text });
+const assessmentForm = {
+  public_id: "01m4hfgan168p6q5ftp528285e",
+  title: "Test Erfan health assessment",
+  version: 1,
+  definition: {
+    version: 1,
+    sections: [
+      {
+        key: "history",
+        label: label("History"),
+        questions: [
+          { key: "full_name", label: label("Assessment full name"), type: "text", required: true },
+          {
+            key: "q05",
+            label: label("Chronic conditions"),
+            type: "multiple",
+            required: false,
+            choices: [
+              { key: "heart_failure", label: label("Heart failure") },
+              { key: "asthma", label: label("Asthma") },
+            ],
+          },
+          {
+            key: "q07",
+            label: label("Do you use tobacco?"),
+            type: "single",
+            required: true,
+            choices: [{ key: "daily", label: label("Daily tobacco use") }],
+          },
+        ],
+      },
+      {
+        key: "details",
+        label: label("Tobacco details"),
+        when: { question: "q07", choices: ["daily"] },
+        questions: [
+          {
+            key: "tobacco_products",
+            label: label("Which products?"),
+            type: "multiple",
+            required: true,
+            choices: [{ key: "cigarette", label: label("Cigarettes") }],
+          },
+        ],
+      },
+    ],
+  },
+};
+const patientCredentials = {
+  email: "synthetic@example.test",
+  password: "vazosi-bemuta-civano-1934",
+  access_url: "http://localhost:3000/panel/patient-access#" + "a".repeat(64),
+};
 const receipt = (accountRole: "doctor" | "patient") => ({
   user: {
     id: 10,
@@ -88,6 +145,7 @@ const receipt = (accountRole: "doctor" | "patient") => ({
     NID: null,
     birth_date: null,
   },
+  ...(accountRole === "patient" ? { credentials: patientCredentials } : {}),
 });
 async function page(element: ReactNode, lang = "en") {
   const i18n = Object.assign(createInstance(), {
@@ -114,21 +172,26 @@ beforeEach(() => {
 });
 const enter = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const accountFields = (copy = en) => {
+const accountFields = (copy = en, doctor = false) => {
   for (const [key, value] of Object.entries({
     first_name: "Synthetic",
     last_name: "Person",
     email: "synthetic@example.test",
     phone: "09000000123",
-    birth_date: "1990-01-01",
+    birth_date: "1368/10/11",
     NID: "1234567890",
-    password: "cedar lantern valley compass",
-    password_confirmation: "cedar lantern valley compass",
   }))
     enter(copy[("onboarding.field." + key) as keyof typeof copy], value);
-  enter(copy["adminManage.reason"], "Synthetic onboarding reason");
+  if (doctor) {
+    enter(copy["onboarding.field.password"], "cedar lantern valley compass");
+    enter(copy["onboarding.field.password_confirmation"], "cedar lantern valley compass");
+  }
+  expect(screen.queryByLabelText(copy["adminManage.reason"])).toBeNull();
   fireEvent.click(screen.getByRole("checkbox", { name: copy["doctorPractice.confirm"] }));
 };
+
+const waitForAccountFields = (copy = en) =>
+  waitFor(() => expect(screen.getByLabelText(copy["onboarding.field.first_name"])).toBeEnabled());
 
 describe("approved clinical onboarding", () => {
   it("passes search and paging through the transport query contract rather than the plain path", async () => {
@@ -145,27 +208,248 @@ describe("approved clinical onboarding", () => {
     });
   });
   it.each(["en", "fa"])(
-    "creates a fixed-role patient with input-only credentials in %s",
+    "creates a fixed-role patient without password fields and shows credentials once in %s",
     async (lang) => {
-      execute.mockImplementation(async (r) =>
-        reply(r.method === "GET" ? context : receipt("patient")),
-      );
+      execute.mockImplementation(async (r) => {
+        if (r.path === defaultIntakePath) return reply({ assessment: assessmentForm });
+        return reply(r.method === "GET" ? context : receipt("patient"));
+      });
       await page(<PatientCreate />, lang);
       const copy = lang === "fa" ? fa : en;
-      await waitFor(() =>
-        expect(screen.getByLabelText(copy["onboarding.field.first_name"])).toBeEnabled(),
-      );
+      await waitForAccountFields(copy);
+      await screen.findByRole("heading", {
+        name: assessmentForm.title,
+        description: copy["intake.optional"],
+      });
+      expect(screen.getByRole("radio", { name: "Daily tobacco use" })).toBeVisible();
+      expect(screen.queryByLabelText("Assessment full name")).toBeNull();
+      expect(screen.queryByRole("button", { name: copy["intake.open"] })).toBeNull();
+      expect(screen.queryByLabelText(copy["onboarding.field.password"])).toBeNull();
+      expect(screen.queryByLabelText(copy["onboarding.field.password_confirmation"])).toBeNull();
       accountFields(copy);
       fireEvent.click(screen.getByRole("button", { name: copy["users.create"] }));
-      await screen.findByText(copy["users.saved"]);
+      const dialog = await screen.findByRole("dialog", { name: copy["onboarding.patientAdded"] });
+      expect(within(dialog).getByText(patientCredentials.email)).toBeVisible();
+      expect(within(dialog).getByText(patientCredentials.password)).toBeVisible();
+      expect(within(dialog).getByText(patientCredentials.access_url)).toBeVisible();
       const body = execute.mock.calls.find(([r]) => r.method === "POST")?.[0].body;
-      expect(body).toMatchObject({ role: "patient", expected_revision: revision, confirmed: true });
+      expect(body).toMatchObject({
+        role: "patient",
+        birth_date: "1990-01-01",
+        expected_revision: revision,
+        confirmed: true,
+      });
       expect(body).not.toHaveProperty("verified");
       expect(body).not.toHaveProperty("accountRole");
-      expect(screen.queryByDisplayValue("cedar lantern valley compass")).toBeNull();
+      expect(body).not.toHaveProperty("password");
+      expect(body).not.toHaveProperty("password_confirmation");
+      expect(body).not.toHaveProperty("assessment");
+      expect(execute.mock.calls.some(([r]) => r.path === "/api/auth/confirm-password")).toBe(false);
+      fireEvent.keyDown(dialog, { key: "Escape" });
+      expect(screen.queryByText(patientCredentials.password)).toBeNull();
+      expect(screen.queryByText(patientCredentials.access_url)).toBeNull();
       expect(sessionStorage.length).toBe(0);
     },
   );
+  it.each([
+    ["operator", "en"],
+    ["operator", "fa"],
+    ["patient", "en"],
+    ["patient", "fa"],
+  ] as const)(
+    "lets the %s complete a conditional intake and read the results in %s",
+    async (role, language) => {
+      const copy = language === "fa" ? fa : en;
+      const operator = role === "operator";
+      const path = "/api/my/health-intakes";
+      const resultPath = operator ? accounts + "/" + publicId + "/health-intakes" : path;
+      const intakeId = assessmentForm.public_id;
+      const submissionId = "01m4hfgan168p6q5ftp528285d";
+      const versionId = "01m4hfgan168p6q5ftp528285c";
+      const articleId = "01m4hfgan168p6q5ftp528285b";
+      const title = "Synthetic education for reported tobacco use";
+      const tobacco = { en: "Current daily use", fa: "مصرف فعلی روزانه" };
+      const educationTopic = { en: "Nutrition", fa: "تغذیه" };
+      const educationResponse = { en: "Prefer not to answer", fa: "تمایلی به پاسخ ندارم" };
+      const guidance = [
+        {
+          question_key: "q05",
+          choice_key: "heart_failure",
+          message: { en: "Heart failure guidance", fa: "راهنمای نارسایی قلبی" },
+        },
+        {
+          question_key: "q05",
+          choice_key: "asthma",
+          message: { en: "Asthma guidance", fa: "راهنمای آسم" },
+        },
+        {
+          question_key: "q07",
+          choice_key: "daily",
+          message: { en: "Daily tobacco use guidance", fa: "راهنمای مصرف روزانه دخانیات" },
+        },
+        {
+          question_key: "tobacco_products",
+          choice_key: "cigarette",
+          message: { en: "Cigarette history guidance", fa: "راهنمای سابقه مصرف سیگار" },
+        },
+      ];
+      const saved = { public_id: submissionId, version: 1, submitted_at: "2026-12-06T12:00:00Z" };
+      execute.mockImplementation(async (request) => {
+        if (request.path === accounts + "/create-context") return reply(context);
+        if (request.path === accounts && request.method === "POST")
+          return reply({ ...receipt("patient"), assessment: saved });
+        if (request.path === defaultIntakePath) return reply({ assessment: assessmentForm });
+        if (request.path === path + "/" + intakeId && request.method === "GET") {
+          return reply({
+            ...assessmentForm,
+            latest: null,
+            prefill: { full_name: "Synthetic Person" },
+          });
+        }
+        if (request.path === path + "/" + intakeId && request.method === "POST") {
+          return reply(saved);
+        }
+        if (request.path === resultPath + "/submissions/" + submissionId + "/advice") {
+          return reply({
+            needs: operator ? [educationTopic] : [],
+            health_promotion: {
+              source: operator ? "onboarding_operator" : "patient",
+              readiness: { en: "Yes, on my own", fa: "بله، خودم پاسخ می‌دهم" },
+              age_years: 36,
+              height_cm: 175,
+              weight_kg: operator ? 70 : null,
+              bmi: operator ? 22.86 : null,
+              reported_factors: [
+                {
+                  key: "q07",
+                  question: { en: "Do you use tobacco?", fa: "آیا دخانیات مصرف می‌کنید؟" },
+                  answers: [tobacco],
+                },
+              ],
+              education_response: operator ? null : educationResponse,
+              guidance,
+            },
+            suggestions: {
+              state: "matched",
+              items: [
+                {
+                  article: {
+                    id: articleId,
+                    version_id: versionId,
+                    title,
+                    summary: "Synthetic educational reading",
+                    content_language: "en",
+                    fallback_used: false,
+                    categories: [],
+                    tags: [],
+                    thumbnail: null,
+                  },
+                  explanation: "Synthetic explanation for the reported answer.",
+                  explanation_language: "en",
+                  rule_id: "01m4hfgan168p6q5ftp528285a",
+                },
+              ],
+            },
+          });
+        }
+        throw new Error("Unmapped intake request: " + request.path);
+      });
+
+      if (operator) {
+        await page(<PatientCreate />, language);
+        await waitForAccountFields(copy);
+        accountFields(copy);
+      } else {
+        await page(<PatientIntake intakeId={intakeId} />, language);
+      }
+
+      fireEvent.click(
+        await screen.findByRole("checkbox", {
+          name: copy[operator ? "intake.operatorConsent" : "intake.consent"],
+        }),
+      );
+      fireEvent.click(screen.getByRole("checkbox", { name: "Heart failure" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Asthma" }));
+      fireEvent.click(screen.getByRole("radio", { name: "Daily tobacco use" }));
+      if (!operator) fireEvent.click(screen.getByRole("button", { name: copy["booking.next"] }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Cigarettes" }));
+      expect(execute.mock.calls.some(([request]) => request.method === "POST")).toBe(false);
+      fireEvent.click(
+        screen.getByRole("button", { name: copy[operator ? "users.create" : "intake.submit"] }),
+      );
+      if (operator) {
+        const dialog = await screen.findByRole("dialog", { name: copy["onboarding.patientAdded"] });
+        fireEvent.keyDown(dialog, { key: "Escape" });
+      }
+      expect(await screen.findByRole("link", { name: title })).toHaveAttribute(
+        "href",
+        (operator ? "/articles/" : "/my/articles/") + articleId,
+      );
+      expect(
+        screen.queryByRole("heading", {
+          name: language === "fa" ? "مطالب پیشنهادی" : "Suggested reading",
+        }),
+      ).toBeNull();
+      const nextSteps = within(screen.getByRole("region", { name: copy["intake.guidance"] }));
+      const [preview] = nextSteps.getAllByRole("list", { hidden: true });
+      expect(within(preview).getAllByRole("listitem")).toHaveLength(3);
+      expect(nextSteps.getByText(guidance[0].message[language])).toBeVisible();
+      expect(nextSteps.getByText(guidance[1].message[language])).toBeVisible();
+      const remaining = nextSteps.getByText(guidance[3].message[language]);
+      expect(remaining).not.toBeVisible();
+      fireEvent.click(nextSteps.getByText(copy["intake.moreGuidance"]));
+      expect(remaining).toBeVisible();
+      const summary = within(screen.getByRole("region", { name: copy["intake.healthPromotion"] }));
+      expect(summary.getByText(tobacco[language])).toBeInTheDocument();
+      expect(summary.getByText(language === "fa" ? "۳۶" : "36")).toBeInTheDocument();
+      expect(
+        summary.getByText(copy[operator ? "intake.sourceOperator" : "intake.sourcePatient"]),
+      ).toBeInTheDocument();
+      expect(summary.queryAllByText(language === "fa" ? "۲۲٫۸۶" : "22.86")).toHaveLength(
+        operator ? 1 : 0,
+      );
+      expect(summary.queryAllByText(copy["intake.notRecorded"])).toHaveLength(operator ? 0 : 2);
+      expect(
+        screen.getByText((operator ? educationTopic : educationResponse)[language]),
+      ).toBeInTheDocument();
+      const body = execute.mock.calls.find(
+        ([r]) => r.method === "POST" && r.path === (operator ? accounts : path + "/" + intakeId),
+      )?.[0].body as { assessment?: unknown } | undefined;
+      expect(operator ? body?.assessment : body).toMatchObject({
+        version: 1,
+        consent: true,
+        answers: {
+          full_name: "Synthetic Person",
+          q05: ["heart_failure", "asthma"],
+          q07: "daily",
+          tobacco_products: ["cigarette"],
+        },
+      });
+    },
+  );
+  it("keeps partial answers until the operator clears them and saves only the patient", async () => {
+    execute.mockImplementation(async (r) => {
+      if (r.path === defaultIntakePath) return reply({ assessment: assessmentForm });
+      return reply(r.method === "GET" ? context : receipt("patient"));
+    });
+    await page(<PatientCreate />);
+    await waitForAccountFields();
+    accountFields();
+    fireEvent.click(await screen.findByRole("radio", { name: "Daily tobacco use" }));
+    const create = screen.getByRole("button", { name: en["users.create"] });
+    fireEvent.click(create);
+    expect(await screen.findByRole("alert")).toHaveTextContent(en["intake.onboardingIncomplete"]);
+    expect(execute.mock.calls.some(([request]) => request.method === "POST")).toBe(false);
+    expect(screen.getByRole("radio", { name: "Daily tobacco use" })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: en["intake.clearAnswers"] }));
+    expect(screen.getByRole("radio", { name: "Daily tobacco use" })).not.toBeChecked();
+    expect(screen.getByLabelText(en["onboarding.field.first_name"])).toHaveValue("Synthetic");
+    fireEvent.click(create);
+    await screen.findByRole("dialog", { name: en["onboarding.patientAdded"] });
+    expect(execute.mock.calls.find(([r]) => r.method === "POST")?.[0].body).not.toHaveProperty(
+      "assessment",
+    );
+  });
   it("requires an explicit verification choice and active specialty for a new doctor", async () => {
     execute.mockImplementation(async (r) =>
       reply(r.method === "GET" ? context : receipt("doctor")),
@@ -173,10 +457,12 @@ describe("approved clinical onboarding", () => {
     await page(<DoctorCreate />);
     await screen.findByRole("option", { name: "Synthetic specialty" });
     expect(screen.getByRole("checkbox", { name: en["onboarding.verifyDoctor"] })).not.toBeChecked();
-    accountFields();
+    accountFields(en, true);
     enter(en["doctorPractice.primary"], "1");
     enter(en["onboarding.field.fee"], "650000");
     fireEvent.click(screen.getByRole("checkbox", { name: en["onboarding.verifyDoctor"] }));
+    expect(screen.getByRole("button", { name: en["users.create"] })).toBeDisabled();
+    enter(en["adminManage.reason"], "Synthetic verification reason");
     fireEvent.click(screen.getByRole("button", { name: en["users.create"] }));
     await screen.findByText(en["users.saved"]);
     expect(execute.mock.calls.find(([r]) => r.method === "POST")?.[0].body).toMatchObject({
@@ -188,9 +474,10 @@ describe("approved clinical onboarding", () => {
   });
   it("does not dispatch a stale account form and requires explicit fresh context", async () => {
     let reads = 0;
-    execute.mockImplementation(async () =>
-      reply({ ...context, revision: ++reads === 1 ? revision : "b".repeat(64) }),
-    );
+    execute.mockImplementation(async (r) => {
+      if (r.path === defaultIntakePath) return reply({ assessment: null });
+      return reply({ ...context, revision: ++reads === 1 ? revision : "b".repeat(64) });
+    });
     await page(<PatientCreate />);
     await waitFor(() =>
       expect(screen.getByLabelText(en["onboarding.field.first_name"])).toBeEnabled(),
@@ -203,6 +490,7 @@ describe("approved clinical onboarding", () => {
   it("keeps uncertain delivery marked without automatically repeating a credential write", async () => {
     execute.mockImplementation(async (r) => {
       if (r.method === "POST") throw new TransportError(classifyWireFailure({ status: 503 }));
+      if (r.path === defaultIntakePath) return reply({ assessment: null });
       return reply(context);
     });
     await page(<PatientCreate />);
@@ -218,16 +506,15 @@ describe("approved clinical onboarding", () => {
       sessionStorage.getItem("checkupino.clinical.pending.v1.2.account-patient"),
     ).not.toContain("cedar");
   });
-  it("cancels password confirmation without replay or loss of the unsaved form", async () => {
+  it("keeps doctor password confirmation and cancels without replay or loss of the form", async () => {
     execute.mockImplementation(async (r) => {
       if (r.method === "POST") throw new TransportError(classifyWireFailure({ status: 423 }));
       return reply(context);
     });
-    await page(<PatientCreate />);
-    await waitFor(() =>
-      expect(screen.getByLabelText(en["onboarding.field.first_name"])).toBeEnabled(),
-    );
-    accountFields();
+    await page(<DoctorCreate />);
+    await screen.findByRole("option", { name: "Synthetic specialty" });
+    accountFields(en, true);
+    enter(en["doctorPractice.primary"], "1");
     fireEvent.click(screen.getByRole("button", { name: en["users.create"] }));
     await screen.findByLabelText(/Current password/);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -246,7 +533,7 @@ describe("approved clinical onboarding", () => {
       await screen.findByLabelText(copy["onboarding.field.name"]);
       enter(copy["onboarding.field.name"], "Synthetic clinic");
       enter(copy["onboarding.field.slug"], "synthetic-clinic");
-      enter(copy["adminManage.reason"], "Synthetic organization creation");
+      expect(screen.queryByLabelText(copy["adminManage.reason"])).toBeNull();
       fireEvent.click(screen.getByRole("checkbox", { name: copy["doctorPractice.confirm"] }));
       fireEvent.click(screen.getByRole("button", { name: copy["users.save"] }));
       await screen.findByText(copy["users.saved"]);
@@ -298,7 +585,7 @@ describe("approved clinical onboarding", () => {
     enter(en["booking.workplace"], publicId);
     fireEvent.click(screen.getByRole("checkbox", { name: "Synthetic service" }));
     enter(en["onboarding.servicePrice"], "650000");
-    enter(en["adminManage.reason"], "Synthetic own location");
+    expect(screen.queryByLabelText(en["adminManage.reason"])).toBeNull();
     fireEvent.click(screen.getByRole("checkbox", { name: en["doctorPractice.confirm"] }));
     fireEvent.click(screen.getByRole("button", { name: en["users.save"] }));
     await waitFor(() => expect(saved).toHaveBeenCalledOnce());
@@ -309,13 +596,13 @@ describe("approved clinical onboarding", () => {
       hospital_revision: revision,
       expected_revision: revision,
       services: [{ id: 7, price: 650000, currency: "IRR" }],
-      reason: "Synthetic own location",
       confirmed: true,
     });
   });
   it("aborts a pending context read on account invalidation before credential dispatch", async () => {
     let reads = 0;
     execute.mockImplementation(async (r) => {
+      if (r.path === defaultIntakePath) return reply({ assessment: null });
       if (++reads === 1) return reply(context);
       return new Promise((_, reject) =>
         r.signal?.addEventListener("abort", () =>
@@ -333,6 +620,9 @@ describe("approved clinical onboarding", () => {
     actor.status = "guest";
     for (const listener of listeners) listener();
     expect(execute.mock.calls.some(([r]) => r.method === "POST")).toBe(false);
-    expect(execute.mock.calls[1]?.[0].signal?.aborted).toBe(true);
+    const contextReads = execute.mock.calls.filter(
+      ([r]) => r.path === accounts + "/create-context",
+    );
+    expect(contextReads[1]?.[0].signal?.aborted).toBe(true);
   });
 });

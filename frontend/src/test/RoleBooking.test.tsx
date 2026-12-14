@@ -1,5 +1,5 @@
 import { configureStore } from "@reduxjs/toolkit";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createInstance } from "i18next";
 import { Provider } from "react-redux";
 import { I18nextProvider, initReactI18next } from "react-i18next";
@@ -117,6 +117,55 @@ const fixtureResponse = async (request: TransportRequest) => {
     ]),
   );
 };
+const articleVisitId = "01m4hfgan168p6q5ftp528285f";
+const advisedArticleId = "01k7g3sjhb0000000000000001";
+const assignmentsPath = "/api/doctor/reservations/" + articleVisitId + "/article-assignments";
+const assignmentFixture = (failure?: "read" | "write") => {
+  let assigned = true;
+  execute.mockImplementation(async (request) => {
+    if (request.path === "/api/doctor/reservations" || request.path === "/api/my/reservations") {
+      return response(
+        paginator([
+          {
+            id: 1,
+            public_id: articleVisitId,
+            starts_at: "2026-10-05T10:30:00+00:00",
+            ends_at: "2026-10-05T11:00:00+00:00",
+            status: "completed",
+            booked_amount: 1_200_000,
+            booked_currency: "IRR",
+            hold_expires_at: null,
+            checkup: { title: "Checkup A" },
+            doctor: { name: "Assigned doctor" },
+            patient: { name: "Assigned patient" },
+            payment: { status: "paid" },
+          },
+        ]),
+      );
+    }
+    if (request.path === assignmentsPath) {
+      if (failure === "read") throw new TransportError(classifyWireFailure({ status: 404 }));
+      const items =
+        request.query?.assigned && !assigned
+          ? []
+          : [{ id: advisedArticleId, title: "Heart guide", content_language: "en", assigned }];
+      return {
+        ...response(items),
+        data: { success: true, data: items, meta: { pagination: paginator(items) } },
+      };
+    }
+    if (request.method === "PUT" && request.path === assignmentsPath + "/" + advisedArticleId) {
+      if (failure === "write") throw new TransportError(classifyWireFailure({ status: 503 }));
+      assigned = (request.body as { assigned: boolean }).assigned;
+      return {
+        ...response({}),
+        data: { success: true, data: { article_id: advisedArticleId, assigned } },
+      };
+    }
+    throw new Error("Unexpected request " + request.path);
+  });
+};
+
 const selectSlot = async (copy = en) => {
   fireEvent.click(
     await screen.findByRole("button", {
@@ -223,6 +272,76 @@ const openCheckout = async (copy = en) => {
 };
 
 describe("Velzon role booking views", () => {
+  it.each(["en", "fa"] as const)(
+    "shows the patient's shared recommendations in %s",
+    async (locale) => {
+      const copy = locale === "en" ? en : fa;
+      assignmentFixture();
+      await renderView("/doctor/reservations", locale);
+      const open = await screen.findByRole("button", { name: copy["articleAssignments.choose"] });
+      expect(
+        within(open.closest("tr")!).getByRole("link", { name: copy["medical.title"] }),
+      ).toHaveAttribute("href", "/doctor/reservations/" + articleVisitId + "/medical");
+      fireEvent.click(open);
+      const modal = within(
+        await screen.findByRole("dialog", { name: copy["articleAssignments.choose"] }),
+      );
+      expect(await modal.findByText(copy["articleAssignments.recommended"])).toBeVisible();
+      expect(modal.queryByRole("button", { name: copy["articleAssignments.add"] })).toBeNull();
+      fireEvent.click(
+        modal.getByRole("checkbox", { name: copy["articleAssignments.selectedOnly"] }),
+      );
+      const search = modal.getByRole("searchbox", { name: copy["patientArticles.search"] });
+      fireEvent.change(search, { target: { value: "Heart" } });
+      fireEvent.submit(search.closest("form")!);
+      await waitFor(() =>
+        expect(execute).toHaveBeenCalledWith(
+          expect.objectContaining({
+            method: "GET",
+            path: assignmentsPath,
+            query: expect.objectContaining({ q: "Heart", assigned: "1", language: locale }),
+          }),
+        ),
+      );
+      const remove = await modal.findByRole("button", { name: copy["articleAssignments.remove"] });
+      await waitFor(() => expect(remove).toBeEnabled());
+      fireEvent.click(remove);
+      expect(await modal.findByText(copy["patientArticles.noResults"])).toBeVisible();
+      expect(execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          method: "PUT",
+          path: assignmentsPath + "/" + advisedArticleId,
+          body: { assigned: false },
+        }),
+      );
+    },
+  );
+
+  it("refreshes the shared selection after an uncertain write without replaying it", async () => {
+    assignmentFixture("write");
+    await renderView("/doctor/reservations");
+    fireEvent.click(await screen.findByRole("button", { name: en["articleAssignments.choose"] }));
+    const remove = await screen.findByRole("button", { name: en["articleAssignments.remove"] });
+    fireEvent.click(remove);
+    expect(await screen.findByText(en["articleAssignments.saveFailed"])).toBeVisible();
+    await waitFor(() => expect(remove).toBeEnabled());
+    expect(screen.getByText(en["articleAssignments.recommended"])).toBeVisible();
+    expect(execute.mock.calls.filter(([call]) => call.method === "PUT")).toHaveLength(1);
+    expect(execute.mock.calls.filter(([call]) => call.path === assignmentsPath)).toHaveLength(2);
+  });
+
+  it("shows a safe error for an unavailable doctor reservation", async () => {
+    assignmentFixture("read");
+    await renderView("/doctor/reservations");
+    fireEvent.click(await screen.findByRole("button", { name: en["articleAssignments.choose"] }));
+    const modal = within(
+      await screen.findByRole("dialog", { name: en["articleAssignments.choose"] }),
+    );
+    expect(await modal.findByRole("alert")).toBeVisible();
+    expect(modal.queryByText("Heart guide")).toBeNull();
+    expect(execute.mock.calls.filter(([call]) => call.method === "PUT")).toHaveLength(0);
+  });
+
   it.each(["en", "fa"] as const)(
     "books through the shared transport and shows unpaid confirmation in %s",
     async (locale) => {

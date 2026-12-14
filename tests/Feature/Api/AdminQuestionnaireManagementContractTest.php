@@ -41,6 +41,7 @@ class AdminQuestionnaireManagementContractTest extends AdminReservationPanelCont
         $submission = QuestionnaireSubmission::factory()->create(['questionnaire_id' => $id, 'answers_json' => $snapshot]);
         $before = $submission->fresh()->getAttributes();
         $payload = $this->payload();
+        unset($payload['reason']);
         $payload['title'] = 'Changed definition';
         $payload['expected_version'] = 1;
         $this->putJson('/api/admin/questionnaires/'.$id, $payload)->assertOk()->assertJsonPath('data.version', 2);
@@ -49,6 +50,8 @@ class AdminQuestionnaireManagementContractTest extends AdminReservationPanelCont
         $this->assertSame($before, $submission->fresh()->getAttributes());
         $this->getJson('/api/admin/questionnaire-submissions/by-public-id/'.$submission->public_id)->assertOk()
             ->assertJsonPath('data.questionnaire_version', 1)->assertJsonPath('data.answers.0.question_text', 'Original question');
+        $this->deleteJson('/api/admin/questionnaires/'.$id, ['expected_version' => 2])
+            ->assertUnprocessable()->assertJsonValidationErrors('reason');
         $this->deleteJson('/api/admin/questionnaires/'.$id, ['reason' => 'Synthetic archive', 'expected_version' => 2])->assertNoContent();
         $this->assertSoftDeleted('questionnaires', ['id' => $id]);
         $this->assertSame($before, $submission->fresh()->getAttributes());
@@ -89,7 +92,7 @@ class AdminQuestionnaireManagementContractTest extends AdminReservationPanelCont
         $this->withSession(['auth.password_confirmed_at' => 0])->postJson('/api/admin/questionnaires', $payload)->assertStatus(423);
         $this->withSession(['auth.password_confirmed_at' => time()]);
         $invalid = $payload;
-        unset($invalid['reason']);
+        $invalid['reason'] = str_repeat('a', 1001);
         $this->postJson('/api/admin/questionnaires', $invalid)->assertUnprocessable();
         $invalid = $payload;
         $invalid['questions'] = array_fill(0, 101, $payload['questions'][0]);

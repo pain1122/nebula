@@ -47,7 +47,9 @@ const LanguageDropdown = () => {
           className="btn btn-icon btn-topbar btn-ghost-secondary rounded-circle"
           tag="button"
         >
-          <img src={languages[selectedLang].flag} alt="" height="20" className="rounded" />
+          <span aria-hidden="true" className="small fw-semibold" dir="ltr">
+            {languages[selectedLang].badge}
+          </span>
         </DropdownToggle>
         <DropdownMenu className="notify-item language py-2">
           {(Object.entries(languages) as [ProductLocale, (typeof languages)[ProductLocale]][]).map(
@@ -57,7 +59,9 @@ const LanguageDropdown = () => {
                 onClick={() => changeLanguageAction(locale)}
                 className={`notify-item ${selectedLang === locale ? "active" : "none"}`}
               >
-                <img src={language.flag} alt="" className="me-2 rounded" height="18" />
+                <span aria-hidden="true" className="badge bg-light text-body me-2" dir="ltr">
+                  {language.badge}
+                </span>
                 <span className="align-middle">{language.label}</span>
               </DropdownItem>
             ),

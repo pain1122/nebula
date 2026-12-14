@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SolarDateInput } from "../../modules/checkupino/forms";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Card, CardBody, CardHeader, Container, Row } from "reactstrap";
 import BreadCrumb from "../../Components/Common/BreadCrumb";
@@ -391,18 +392,19 @@ function PaymentCollection({
                           </option>
                         ))}
                       </select>
+                    ) : key === "from" || key === "to" ? (
+                      <SolarDateInput
+                        id={`payment-${kind}-${key}`}
+                        locale={locale}
+                        value={value}
+                        onValueChange={(date) => setFilter(key, date || undefined)}
+                      />
                     ) : (
                       <input
                         className="form-control"
                         id={`payment-${kind}-${key}`}
                         dir="ltr"
-                        type={
-                          key === "from" || key === "to"
-                            ? "date"
-                            : key.endsWith("_id")
-                              ? "number"
-                              : "text"
-                        }
+                        type={key.endsWith("_id") ? "number" : "text"}
                         min={key.endsWith("_id") ? 1 : undefined}
                         step={key.endsWith("_id") ? 1 : undefined}
                         maxLength={key === "currency" ? 3 : key === "provider" ? 60 : undefined}

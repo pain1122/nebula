@@ -1,7 +1,10 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Card, CardBody, CardHeader, TabContent, TabPane } from "reactstrap";
 import LanguageTabs from "./LanguageTabs";
+import ArticleSeoFields from "./ArticleSeoFields";
+import QuestionnaireRichTextEditor from "../QuestionnaireRichTextEditor";
+import { emptySeo, validSeo, type ArticleSeo } from "../../../modules/checkupino/content/seo";
 import {
   conflict,
   contentWrite,
@@ -25,6 +28,17 @@ import {
   UncertainNotice,
   useContent,
 } from "./Shared";
+
+function descriptionHtml(term: ArticleTerm | null | undefined, language: "en" | "fa") {
+  const text = term?.descriptions[language] ?? "";
+  if (!text || term?.description_format === "html") return text;
+  const escaped = text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\r\n?|\n/g, "<br>");
+  return `<p>${escaped}</p>`;
+}
 
 function TermEditor({
   id,
@@ -54,8 +68,20 @@ function TermEditor({
     fa: "",
     enDescription: "",
     faDescription: "",
+    seo: { en: emptySeo(), fa: emptySeo() },
     parent: null as string | null,
   });
+  const [descriptionReady, setDescriptionReady] = useState<
+    Partial<Record<"en" | "fa", boolean | null>>
+  >({});
+  const readyEn = useCallback(
+    (valid: boolean | null) => setDescriptionReady((old) => ({ ...old, en: valid })),
+    [],
+  );
+  const readyFa = useCallback(
+    (valid: boolean | null) => setDescriptionReady((old) => ({ ...old, fa: valid })),
+    [],
+  );
   const parentRead = useContent(
     values.parent ? "/api/admin/article-taxonomies/" + values.parent : null,
     {},
@@ -68,10 +94,15 @@ function TermEditor({
       slug: context.current?.slug ?? "",
       en: context.current?.labels.en ?? "",
       fa: context.current?.labels.fa ?? "",
-      enDescription: context.current?.descriptions.en ?? "",
-      faDescription: context.current?.descriptions.fa ?? "",
+      enDescription: descriptionHtml(context.current, "en"),
+      faDescription: descriptionHtml(context.current, "fa"),
+      seo: {
+        en: context.current?.seo?.en ?? emptySeo(),
+        fa: context.current?.seo?.fa ?? emptySeo(),
+      },
       parent: context.current?.parent_id ?? null,
     });
+    setDescriptionReady({});
   }
   const currentKind = context?.current?.kind ?? kind;
   const permitted =
@@ -84,7 +115,9 @@ function TermEditor({
       (/^[a-z0-9][a-z0-9-]{1,158}[a-z0-9]$/.test(values.slug) &&
         !!(values.en.trim() || values.fa.trim()) &&
         [values.en, values.fa].every((v) => Array.from(v).length <= 200) &&
-        [values.enDescription, values.faDescription].every((v) => Array.from(v).length <= 1000) &&
+        descriptionReady.en === true &&
+        descriptionReady.fa === true &&
+        Object.values(values.seo).every(validSeo) &&
         (!values.parent ||
           (!!parentRead.data?.is_active && !parentRead.busy && !parentRead.error))));
   const operation = retire ? "retire" : id ? "update" : "create";
@@ -114,6 +147,15 @@ function TermEditor({
                     )
                     .map((lang) => [lang, values[`${lang}Description`]]),
                 ),
+                seo: Object.fromEntries(
+                  (["en", "fa"] as const)
+                    .filter(
+                      (lang) =>
+                        context?.current?.seo?.[lang] ||
+                        Object.values(values.seo[lang]).some((field) => field.trim()),
+                    )
+                    .map((lang) => [lang, values.seo[lang]]),
+                ),
                 parent_id: currentKind === "category" ? values.parent : null,
               }),
         },
@@ -136,6 +178,7 @@ function TermEditor({
         },
       }}
       valid={valid}
+      size={currentKind === "tag" && !retire ? "xl" : undefined}
       onClose={onClose}
       onSaved={onSaved}
       onUncertain={onUncertain}
@@ -184,7 +227,7 @@ function TermEditor({
                       aria-labelledby={`article-term-content-tab-${lang}`}
                       hidden={termLanguage !== lang}
                     >
-                      <div lang={lang} dir={lang === "fa" ? "rtl" : "ltr"}>
+                      <div lang={lang} dir={lang === "fa" ? "rtl" : "ltr"} data-taxonomy-editor>
                         <label className="form-label" htmlFor={`article-term-${lang}`}>
                           {t("content.labelLanguage", { language: t(`content.language.${lang}`) })}
                         </label>
@@ -195,20 +238,32 @@ function TermEditor({
                           value={values[lang]}
                           onChange={(e) => setValues({ ...values, [lang]: e.target.value })}
                         />
-                        <label className="form-label" htmlFor={`article-term-description-${lang}`}>
-                          {t("content.descriptionLanguage", {
+                        <QuestionnaireRichTextEditor
+                          key={`${context?.revision}-${lang}`}
+                          id={`article-term-description-${lang}`}
+                          contentLocale={lang}
+                          label={t("content.descriptionLanguage", {
                             language: t(`content.language.${lang}`),
                           })}
-                        </label>
-                        <textarea
-                          id={`article-term-description-${lang}`}
-                          dir={lang === "fa" ? "rtl" : "ltr"}
-                          className="form-control mb-3"
                           value={values[`${lang}Description`]}
-                          onChange={(e) =>
-                            setValues({ ...values, [`${lang}Description`]: e.target.value })
+                          disabled={!permitted || contextRead.busy || contextRead.error}
+                          onChange={(html) =>
+                            setValues((old) => ({ ...old, [`${lang}Description`]: html ?? "" }))
                           }
+                          onValidityChange={lang === "en" ? readyEn : readyFa}
                         />
+                        <details className="border rounded p-3" data-term-seo={lang}>
+                          <summary className="fw-medium">{t("content.seo.heading")}</summary>
+                          <div className="mt-3">
+                            <ArticleSeoFields
+                              language={lang}
+                              value={values.seo[lang]}
+                              onChange={(value: ArticleSeo) =>
+                                setValues((old) => ({ ...old, seo: { ...old.seo, [lang]: value } }))
+                              }
+                            />
+                          </div>
+                        </details>
                       </div>
                     </TabPane>
                   ))}
@@ -234,6 +289,7 @@ function TermEditor({
                   kind="category"
                   max={1}
                   excluded={id ?? undefined}
+                  parentPicker
                   selected={parentRead.data ? [parentRead.data] : []}
                   onChange={(value) => setValues({ ...values, parent: value[0]?.id ?? null })}
                 />

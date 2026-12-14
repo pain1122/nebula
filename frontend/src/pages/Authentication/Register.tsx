@@ -1,106 +1,59 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { Link, Navigate } from "react-router-dom";
 import {
-  Row,
-  Col,
-  CardBody,
-  Card,
   Alert,
+  Button,
+  Card,
+  CardBody,
+  Col,
   Container,
-  Input,
-  Label,
   Form,
   FormFeedback,
-  Button,
-  Spinner,
+  Input,
+  Label,
+  Row,
 } from "reactstrap";
 
-// Formik Validation
-import * as Yup from "yup";
-import { useFormik } from "formik";
-
-import { ToastContainer, toast } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
-
-// action
-import { registerUser, resetRegisterFlag } from "../../slices/auth/register/thunk";
-
-//redux
-import { useSelector, useDispatch } from "react-redux";
-
-import { Link, useNavigate } from "react-router-dom";
-
-//import images
+import { useProfile } from "../../Components/Hooks/UserHooks";
 import logoLight from "../../assets/images/logo-light.png";
+import { adminAuthAuthority } from "../../modules/checkupino/auth/authority";
+import { registerWithSession } from "../../modules/checkupino/auth/gateway";
+import { mapServerValidation } from "../../modules/checkupino/forms";
 import ParticlesAuth from "../AuthenticationInner/ParticlesAuth";
-import { createSelector } from "reselect";
 
-const Register = () => {
+const fields = [
+  {
+    name: "name",
+    label: "product.auth.patientAccess.fullName",
+    type: "text",
+    autoComplete: "name",
+  },
+  { name: "email", label: "product.auth.email", type: "email", autoComplete: "email" },
+  {
+    name: "password",
+    label: "product.auth.password",
+    type: "password",
+    autoComplete: "new-password",
+  },
+  {
+    name: "password_confirmation",
+    label: "product.register.confirmPassword",
+    type: "password",
+    autoComplete: "new-password",
+  },
+] as const;
+
+const fieldNames = fields.map(({ name }) => name);
+type FieldName = (typeof fieldNames)[number];
+
+export default function Register() {
   const { t } = useTranslation();
-  const [loader, setLoader] = useState<boolean>(false);
-  const history = useNavigate();
-  const dispatch: any = useDispatch();
-
-  const validation: any = useFormik({
-    // enableReinitialize : use this flag when initial values needs to be changed
-    enableReinitialize: true,
-
-    initialValues: {
-      email: "",
-      first_name: "",
-      password: "",
-      confirm_password: "",
-    },
-    validationSchema: Yup.object({
-      email: Yup.string().required(t("product.auth.emailRequired")),
-      first_name: Yup.string().required(t("product.register.usernameRequired")),
-      password: Yup.string().required(t("product.auth.passwordRequired")),
-      confirm_password: Yup.string()
-        .oneOf([Yup.ref("password")], t("product.register.passwordMismatch"))
-        .required(t("product.register.confirmPasswordRequired")),
-    }),
-    onSubmit: (values) => {
-      dispatch(registerUser(values));
-      setLoader(true);
-    },
-  });
-
-  const selectLayoutState = (state: any) => state.Account;
-  const registerdatatype = createSelector(selectLayoutState, (account) => ({
-    success: account.success,
-    error: account.error,
-  }));
-  // Inside your component
-  const { error, success } = useSelector(registerdatatype);
-
-  useEffect(() => {
-    let redirectTimer: number | undefined;
-    let resetTimer: number | undefined;
-
-    if (success) {
-      toast(t("product.register.redirecting"), {
-        position: "top-right",
-        hideProgressBar: false,
-        className: "bg-success text-white",
-        progress: undefined,
-        toastId: "register-success",
-      });
-      redirectTimer = window.setTimeout(() => history("/login"), 3000);
-    }
-
-    if (error) setLoader(false);
-
-    if (success || error) {
-      resetTimer = window.setTimeout(() => {
-        dispatch(resetRegisterFlag());
-      }, 3000);
-    }
-
-    return () => {
-      if (redirectTimer !== undefined) window.clearTimeout(redirectTimer);
-      if (resetTimer !== undefined) window.clearTimeout(resetTimer);
-    };
-  }, [dispatch, success, error, history, t]);
+  const { loading, userProfile } = useProfile();
+  const [submitting, setSubmitting] = useState(false);
+  const [created, setCreated] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldName, readonly string[]>>>({});
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const previousTitle = document.title;
@@ -110,238 +63,113 @@ const Register = () => {
     };
   }, [t]);
 
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (loading || submitting || created) return;
+    const values = new FormData(event.currentTarget);
+    const credentials = {
+      name: String(values.get("name") ?? "").trim(),
+      email: String(values.get("email") ?? "")
+        .trim()
+        .toLowerCase(),
+      password: String(values.get("password") ?? ""),
+      password_confirmation: String(values.get("password_confirmation") ?? ""),
+    };
+
+    setFailed(false);
+    setFieldErrors({});
+    if (credentials.password !== credentials.password_confirmation) {
+      setFieldErrors({ password_confirmation: [t("product.register.passwordMismatch")] });
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await registerWithSession(credentials);
+      setCreated(true);
+      adminAuthAuthority.consumeRedirectIntent();
+      await adminAuthAuthority.bootstrap(true);
+    } catch (error) {
+      const validation = mapServerValidation(error, fieldNames);
+      setFieldErrors(validation?.fieldErrors ?? {});
+      setFailed(!validation || !Object.keys(validation.fieldErrors).length);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (userProfile) return <Navigate to="/" replace />;
+
   return (
-    <React.Fragment>
-      <ParticlesAuth>
-        <div className="auth-page-content">
-          <Container>
-            <Row>
-              <Col lg={12}>
-                <div className="text-center mt-sm-5 mb-4 text-white-50">
-                  <div>
-                    <Link to="/" className="d-inline-block auth-logo">
-                      <img src={logoLight} alt={t("product.brand")} height="20" />
-                    </Link>
+    <ParticlesAuth>
+      <div className="auth-page-content">
+        <Container>
+          <div className="text-center mt-sm-5 mb-4 text-white-50">
+            <Link to="/" className="d-inline-block auth-logo">
+              <img src={logoLight} alt={t("product.brand")} height="20" />
+            </Link>
+            <p className="mt-3 fs-15 fw-medium">{t("product.auth.logoTagline")}</p>
+          </div>
+          <Row className="justify-content-center">
+            <Col md={8} lg={6} xl={5}>
+              <Card className="mt-4">
+                <CardBody className="p-4">
+                  <div className="text-center mt-2">
+                    <h1 className="h5 text-primary">{t("product.register.title")}</h1>
+                    <p className="text-muted">{t("product.register.intro")}</p>
                   </div>
-                  <p className="mt-3 fs-15 fw-medium">{t("product.auth.logoTagline")}</p>
-                </div>
-              </Col>
-            </Row>
-
-            <Row className="justify-content-center">
-              <Col md={8} lg={6} xl={5}>
-                <Card className="mt-4">
-                  <CardBody className="p-4">
-                    <div className="text-center mt-2">
-                      <h5 className="text-primary">{t("product.register.title")}</h5>
-                      <p className="text-muted">{t("product.register.intro")}</p>
-                    </div>
-                    <div className="p-2 mt-4">
-                      <Form
-                        onSubmit={(e: any) => {
-                          e.preventDefault();
-                          validation.handleSubmit();
-                          return false;
-                        }}
-                        className="needs-validation"
-                        action="#"
-                      >
-                        {success && success ? (
-                          <>
-                            <ToastContainer autoClose={2000} limit={1} />
-                            <Alert color="success">{t("product.register.success")}</Alert>
-                          </>
-                        ) : null}
-
-                        {error && error ? (
-                          <Alert color="danger">
-                            <div>{t("product.register.duplicateEmail")} </div>
-                          </Alert>
-                        ) : null}
-
-                        <div className="mb-3">
-                          <Label htmlFor="useremail" className="form-label">
-                            {t("product.auth.email")} <span className="text-danger">*</span>
-                          </Label>
-                          <Input
-                            id="email"
-                            name="email"
-                            className="form-control"
-                            placeholder={t("product.auth.emailPlaceholder")}
-                            type="email"
-                            onChange={validation.handleChange}
-                            onBlur={validation.handleBlur}
-                            value={validation.values.email || ""}
-                            invalid={
-                              validation.touched.email && validation.errors.email ? true : false
-                            }
-                          />
-                          {validation.touched.email && validation.errors.email ? (
-                            <FormFeedback type="invalid">
-                              <div>{validation.errors.email}</div>
-                            </FormFeedback>
-                          ) : null}
-                        </div>
-                        <div className="mb-3">
-                          <Label htmlFor="username" className="form-label">
-                            {t("product.register.username")} <span className="text-danger">*</span>
-                          </Label>
-                          <Input
-                            name="first_name"
-                            type="text"
-                            placeholder={t("product.register.usernamePlaceholder")}
-                            onChange={validation.handleChange}
-                            onBlur={validation.handleBlur}
-                            value={validation.values.first_name || ""}
-                            invalid={
-                              validation.touched.first_name && validation.errors.first_name
-                                ? true
-                                : false
-                            }
-                          />
-                          {validation.touched.first_name && validation.errors.first_name ? (
-                            <FormFeedback type="invalid">
-                              <div>{validation.errors.first_name}</div>
-                            </FormFeedback>
-                          ) : null}
-                        </div>
-
-                        <div className="mb-3">
-                          <Label htmlFor="userpassword" className="form-label">
-                            {t("product.auth.password")} <span className="text-danger">*</span>
-                          </Label>
-                          <Input
-                            name="password"
-                            type="password"
-                            placeholder={t("product.auth.passwordPlaceholder")}
-                            onChange={validation.handleChange}
-                            onBlur={validation.handleBlur}
-                            value={validation.values.password || ""}
-                            invalid={
-                              validation.touched.password && validation.errors.password
-                                ? true
-                                : false
-                            }
-                          />
-                          {validation.touched.password && validation.errors.password ? (
-                            <FormFeedback type="invalid">
-                              <div>{validation.errors.password}</div>
-                            </FormFeedback>
-                          ) : null}
-                        </div>
-
-                        <div className="mb-2">
-                          <Label htmlFor="confirmPassword" className="form-label">
-                            {t("product.register.confirmPassword")}{" "}
-                            <span className="text-danger">*</span>
-                          </Label>
-                          <Input
-                            name="confirm_password"
-                            type="password"
-                            placeholder={t("product.register.confirmPasswordPlaceholder")}
-                            onChange={validation.handleChange}
-                            onBlur={validation.handleBlur}
-                            value={validation.values.confirm_password || ""}
-                            invalid={
-                              validation.touched.confirm_password &&
-                              validation.errors.confirm_password
-                                ? true
-                                : false
-                            }
-                          />
-                          {validation.touched.confirm_password &&
-                          validation.errors.confirm_password ? (
-                            <FormFeedback type="invalid">
-                              <div>{validation.errors.confirm_password}</div>
-                            </FormFeedback>
-                          ) : null}
-                        </div>
-
-                        <div className="mb-4">
-                          <p className="mb-0 fs-12 text-muted fst-italic">
-                            {t("product.register.termsPrefix")}{" "}
-                            <Link
-                              to="#"
-                              className="text-primary text-decoration-underline fst-normal fw-medium"
-                            >
-                              {t("product.register.terms")}
-                            </Link>
-                          </p>
-                        </div>
-
-                        <div className="mt-4">
-                          <Button
-                            color="success"
-                            className="w-100"
-                            type="submit"
-                            disabled={loader && true}
-                          >
-                            {loader && (
-                              <Spinner size="sm" className="me-2">
-                                {" "}
-                                {t("product.customizer.loading")}{" "}
-                              </Spinner>
-                            )}
-                            {t("product.register.submit")}
-                          </Button>
-                        </div>
-
-                        <div className="mt-4 text-center">
-                          <div className="signin-other-title">
-                            <h5 className="fs-13 mb-4 title text-muted">
-                              {t("product.register.createWith")}
-                            </h5>
-                          </div>
-
-                          <div>
-                            <button
-                              type="button"
-                              className="btn btn-primary btn-icon waves-effect waves-light"
-                            >
-                              <i className="ri-facebook-fill fs-16"></i>
-                            </button>{" "}
-                            <button
-                              type="button"
-                              className="btn btn-danger btn-icon waves-effect waves-light"
-                            >
-                              <i className="ri-google-fill fs-16"></i>
-                            </button>{" "}
-                            <button
-                              type="button"
-                              className="btn btn-dark btn-icon waves-effect waves-light"
-                            >
-                              <i className="ri-github-fill fs-16"></i>
-                            </button>{" "}
-                            <button
-                              type="button"
-                              className="btn btn-info btn-icon waves-effect waves-light"
-                            >
-                              <i className="ri-twitter-fill fs-16"></i>
-                            </button>
-                          </div>
-                        </div>
+                  <div className="p-2 mt-4">
+                    {failed && <Alert color="danger">{t("product.register.failed")}</Alert>}
+                    {created ? (
+                      <Alert color="success">{t("product.register.success")}</Alert>
+                    ) : (
+                      <Form method="post" onSubmit={submit}>
+                        {fields.map(({ name, label, type, autoComplete }) => {
+                          const id = "register-" + name;
+                          const messages = fieldErrors[name];
+                          return (
+                            <div className="mb-3" key={name}>
+                              <Label htmlFor={id} className="form-label">
+                                {t(label)}
+                              </Label>
+                              <Input
+                                id={id}
+                                name={name}
+                                type={type}
+                                autoComplete={autoComplete}
+                                required
+                                invalid={!!messages?.length}
+                                aria-describedby={messages?.length ? id + "-error" : undefined}
+                              />
+                              {messages?.length ? (
+                                <FormFeedback id={id + "-error"}>{messages.join(" ")}</FormFeedback>
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                        <Button
+                          color="success"
+                          className="w-100 mt-2"
+                          type="submit"
+                          disabled={loading || submitting}
+                        >
+                          {t(submitting ? "product.auth.submitting" : "product.register.submit")}
+                        </Button>
                       </Form>
-                    </div>
-                  </CardBody>
-                </Card>
-                <div className="mt-4 text-center">
-                  <p className="mb-0">
-                    {t("product.register.haveAccount")}{" "}
-                    <Link
-                      to="/login"
-                      className="fw-semibold text-primary text-decoration-underline"
-                    >
-                      {t("product.register.signIn")}
-                    </Link>
-                  </p>
-                </div>
-              </Col>
-            </Row>
-          </Container>
-        </div>
-      </ParticlesAuth>
-    </React.Fragment>
+                    )}
+                  </div>
+                </CardBody>
+              </Card>
+              <p className="mb-0 mt-4 text-center">
+                {t("product.register.haveAccount")}{" "}
+                <Link to="/login" className="fw-semibold text-primary text-decoration-underline">
+                  {t("product.register.signIn")}
+                </Link>
+              </p>
+            </Col>
+          </Row>
+        </Container>
+      </div>
+    </ParticlesAuth>
   );
-};
-
-export default Register;
+}

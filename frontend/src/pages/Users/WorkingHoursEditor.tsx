@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { SolarDateInput } from "../../modules/checkupino/forms";
 import {
   formatProductNumber,
   normalizeNumericInput,
@@ -47,22 +48,32 @@ export default function WorkingHoursEditor({
       <label className="form-label" htmlFor={id}>
         {t(label)}
       </label>
-      <input
-        id={id}
-        className="form-control"
-        type={type}
-        dir={type === "time" ? "ltr" : undefined}
-        value={value}
-        required={required}
-        onChange={(event) => change(event.target.value)}
-        {...(type === "number"
-          ? {
-              min: label === "doctorPractice.duration" ? 5 : 0,
-              max: label === "doctorPractice.duration" ? 720 : 2147483647,
-              step: 1,
-            }
-          : {})}
-      />
+      {type === "date" ? (
+        <SolarDateInput
+          id={id}
+          locale={locale}
+          value={String(value)}
+          required={required}
+          onValueChange={change}
+        />
+      ) : (
+        <input
+          id={id}
+          className="form-control"
+          type={type}
+          dir={type === "time" ? "ltr" : undefined}
+          value={value}
+          required={required}
+          onChange={(event) => change(event.target.value)}
+          {...(type === "number"
+            ? {
+                min: label === "doctorPractice.duration" ? 5 : 0,
+                max: label === "doctorPractice.duration" ? 720 : 2147483647,
+                step: 1,
+              }
+            : {})}
+        />
+      )}
     </div>
   );
   const addShift = (day: WorkingShift["day"]) => {

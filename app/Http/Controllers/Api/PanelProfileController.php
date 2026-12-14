@@ -44,7 +44,7 @@ class PanelProfileController extends ApiController
         $data = $request->validate([
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],
-            'reason' => ['required', 'string', 'max:1000'],
+            'reason' => ['nullable', 'string', 'max:1000'],
             'expected_revision' => ['required', 'string', 'regex:/\A[a-f0-9]{64}\z/'],
         ]);
         $user = $profiles->update($request, $request->user(), $user, $support, $data);

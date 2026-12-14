@@ -1,5 +1,5 @@
 import { configureStore } from "@reduxjs/toolkit";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createInstance } from "i18next";
 import { Provider } from "react-redux";
 import { I18nextProvider, initReactI18next } from "react-i18next";
@@ -11,6 +11,7 @@ import fa from "../locales/fa.json";
 import { TransportError, classifyWireFailure } from "../modules/checkupino/api/wire";
 import { checkupinoApi } from "../modules/checkupino/query/api";
 import { questionnaireApi } from "../modules/checkupino/questionnaire/api";
+import { adminAuthAuthority, type AdminAuthSnapshot } from "../modules/checkupino/auth/authority";
 import {
   completeAnswers,
   demoTranslationKey,
@@ -111,6 +112,9 @@ const writes = () =>
   execute.mock.calls.map(([request]) => request).filter((request) => request.method === "POST");
 
 beforeEach(() => {
+  vi.spyOn(adminAuthAuthority, "bootstrap").mockImplementation(async () =>
+    adminAuthAuthority.getSnapshot(),
+  );
   sessionStorage.clear();
   execute.mockReset();
   execute.mockImplementation(async (request) =>
@@ -123,6 +127,58 @@ afterEach(() => {
 });
 
 describe("Approved fixed questionnaire", () => {
+  it("prefills owner contacts without replacing edits and clears them on account change", async () => {
+    let snapshot: AdminAuthSnapshot = {
+      status: "authenticated",
+      denial: null,
+      error: null,
+      identity: {
+        id: 1,
+        public_id: "01M4KZKE1XC59AH523YZ1VZ6RN",
+        name: "Owner name",
+        phone: "09120000001",
+        email: "owner@example.test",
+        roles: ["patient"],
+        doctor_profile: null,
+      },
+    };
+    let notify = () => {};
+    vi.spyOn(adminAuthAuthority, "getSnapshot").mockImplementation(() => snapshot);
+    vi.spyOn(adminAuthAuthority, "subscribe").mockImplementation((listener) => {
+      notify = listener;
+      return () => {};
+    });
+    await renderView();
+    expect(screen.getByLabelText("Name")).toHaveValue("Owner name");
+    expect(screen.getByLabelText("Phone")).toHaveValue("09120000001");
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Edited name" } });
+    fireEvent.change(screen.getByLabelText("Phone"), { target: { value: "" } });
+    act(() => {
+      snapshot = {
+        ...snapshot,
+        identity: { ...snapshot.identity!, name: "Updated owner", phone: "09120000002" },
+      };
+      notify();
+    });
+    expect(screen.getByLabelText("Name")).toHaveValue("Edited name");
+    expect(screen.getByLabelText("Phone")).toHaveValue("");
+    act(() => {
+      snapshot = {
+        ...snapshot,
+        identity: {
+          ...snapshot.identity!,
+          id: 2,
+          public_id: "01M4KZKE1XC59AH523YZ1VZ6RP",
+          name: "Other owner",
+          phone: null,
+        },
+      };
+      notify();
+    });
+    expect(screen.getByLabelText("Name")).toHaveValue("Other owner");
+    expect(screen.getByLabelText("Phone")).toHaveValue("");
+    expect(writes()).toHaveLength(0);
+  });
   it.each(["en", "fa"] as const)(
     "renders retained form and server-owned result in %s",
     async (locale) => {

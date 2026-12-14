@@ -13,9 +13,9 @@ import {
 import { EmptyState, ErrorState, LoadingState } from "../../modules/checkupino/feedback";
 import {
   formatProductNumber,
-  formatProductTimestamp,
   normalizeProductLocale,
 } from "../../modules/checkupino/preferences/localization";
+import { formatSolarTimestamp } from "../../modules/checkupino/preferences/solarCalendar";
 import { questionnaireText } from "../../modules/checkupino/questionnaire/definition";
 
 const stages = ["checkup", "doctor", "workplace", "slot"] as const;
@@ -378,7 +378,7 @@ export default function PatientBooking() {
                               >
                                 <span>
                                   <strong className="d-block">
-                                    {formatProductTimestamp(item.start, locale)}
+                                    {formatSolarTimestamp(item.start, locale)}
                                   </strong>
                                   <span className="d-block">
                                     {time(item.start)} - {time(item.end)}
@@ -473,7 +473,7 @@ export default function PatientBooking() {
                     ["checkup", checkup?.title],
                     ["doctor", doctor?.doctor_name],
                     ["workplace", workplace?.name],
-                    ["slot", slot ? formatProductTimestamp(slot.start, locale) : null],
+                    ["slot", slot ? formatSolarTimestamp(slot.start, locale) : null],
                   ].map(([key, value]) => (
                     <div className="border-bottom py-3" key={key}>
                       <dt className="text-muted mb-1">{t("booking." + key)}</dt>

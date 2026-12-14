@@ -25,6 +25,16 @@ final class PatientArticleController extends ApiController
         return $this->respond($request, $reader, 'article', $articleId);
     }
 
+    public function education(Request $request, PatientArticleRead $reader, string $section)
+    {
+        return $this->respond($request, $reader, 'education', $section);
+    }
+
+    public function educationArticle(Request $request, PatientArticleRead $reader, string $articleId)
+    {
+        return $this->respond($request, $reader, 'education-article', $articleId);
+    }
+
     public function media(Request $request, PatientArticleRead $reader, string $articleId, string $assetId)
     {
         return $this->respond($request, $reader, 'media', $articleId, $assetId);

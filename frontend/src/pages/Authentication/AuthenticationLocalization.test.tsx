@@ -5,21 +5,33 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { changeProductLanguage } from "../../i18n";
-import { resetRegisterFlagChange } from "../../slices/auth/register/reducer";
+import { classifyWireFailure, TransportError } from "../../modules/checkupino/api/wire";
 import { store } from "../../store";
 import ForgetPasswordPage from "./ForgetPassword";
 import Register from "./Register";
 import UserProfile from "./user-profile";
 
+const { auth, registerWithSession } = vi.hoisted(() => ({
+  auth: { signedIn: true },
+  registerWithSession: vi.fn(),
+}));
+
+vi.mock("../../modules/checkupino/auth/gateway", async (original) => ({
+  ...(await original<typeof import("../../modules/checkupino/auth/gateway")>()),
+  registerWithSession,
+}));
+
 vi.mock("../../Components/Hooks/UserHooks", () => ({
   useProfile: () => ({
     loading: false,
-    userProfile: {
-      email: "admin@example.test",
-      id: 7,
-      name: "Velzon Admin",
-      roles: ["admin"],
-    },
+    userProfile: auth.signedIn
+      ? {
+          email: "admin@example.test",
+          id: 7,
+          name: "Velzon Admin",
+          roles: ["admin"],
+        }
+      : null,
   }),
 }));
 
@@ -31,7 +43,8 @@ const renderRoute = (component: React.ReactNode) =>
   );
 
 afterEach(async () => {
-  store.dispatch(resetRegisterFlagChange());
+  auth.signedIn = true;
+  registerWithSession.mockReset();
   await changeProductLanguage("en");
 });
 
@@ -51,8 +64,15 @@ describe("restored authentication localization", () => {
     expect(screen.getByPlaceholderText("ایمیل را وارد کنید")).toBeInTheDocument();
   });
 
-  it("translates registration and releases loading after the unavailable action fails", async () => {
+  it("translates registration and lets a visitor correct a rejected email", async () => {
     const user = userEvent.setup();
+    auth.signedIn = false;
+    const duplicateEmail = "این ایمیل قبلاً ثبت شده است. از ایمیل دیگری استفاده کنید.";
+    registerWithSession.mockRejectedValueOnce(
+      new TransportError(
+        classifyWireFailure({ status: 422, data: { errors: { email: [duplicateEmail] } } }),
+      ),
+    );
     await changeProductLanguage("fa");
     const { container } = renderRoute(<Register />);
 
@@ -60,22 +80,26 @@ describe("restored authentication localization", () => {
 
     await user.type(container.querySelector<HTMLInputElement>('input[name="email"]')!, "a@b.test");
     await user.type(
-      container.querySelector<HTMLInputElement>('input[name="first_name"]')!,
-      "admin",
+      container.querySelector<HTMLInputElement>('input[name="name"]')!,
+      "Test Patient",
     );
     await user.type(
       container.querySelector<HTMLInputElement>('input[name="password"]')!,
       "secret-value",
     );
     await user.type(
-      container.querySelector<HTMLInputElement>('input[name="confirm_password"]')!,
+      container.querySelector<HTMLInputElement>('input[name="password_confirmation"]')!,
       "secret-value",
     );
     await user.click(screen.getByRole("button", { name: "ثبت‌نام" }));
 
-    expect(
-      await screen.findByText("این ایمیل قبلاً ثبت شده است. از ایمیل دیگری استفاده کنید."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(duplicateEmail)).toBeInTheDocument();
+    expect(registerWithSession).toHaveBeenCalledWith({
+      name: "Test Patient",
+      email: "a@b.test",
+      password: "secret-value",
+      password_confirmation: "secret-value",
+    });
     expect(screen.getByRole("button", { name: "ثبت‌نام" })).toBeEnabled();
   });
 

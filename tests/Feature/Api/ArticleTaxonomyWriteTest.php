@@ -107,11 +107,18 @@ class ArticleTaxonomyWriteTest extends TestCase
         $articleBefore = DB::table('articles')->find($article->id);
         $immutable = DB::table('article_versions')->where('article_id', $article->id)->first();
         $originalTerm = DB::table('article_term_versions')->where('term_id', $term->id)->where('version', 1)->first();
-        $this->putJson(self::BASE.'/'.strtoupper($id), $this->body($id, ['labels' => ['en' => 'Changed title'], 'parent_id' => $parent]))
-            ->assertOk()->assertJsonPath('data.version', 2);
-        $this->retire($id)->assertOk()->assertJsonPath('data.version', 3)->assertJsonPath('data.is_active', false);
+        $this->putJson(self::BASE.'/'.strtoupper($id), $this->body($id, ['labels' => ['en' => 'Changed title'], 'parent_id' => $parent,
+            'descriptions' => ['en' => '<p onclick="alert(1)"><strong>Rich category</strong></p>'],
+            'seo' => ['en' => ['title' => 'Category SEO', 'canonical_url' => 'https://example.test/heart-child']]]))
+            ->assertOk()->assertJsonPath('data.version', 2)->assertJsonPath('data.description_format', 'html')
+            ->assertJsonPath('data.descriptions.en', '<p><strong>Rich category</strong></p>')
+            ->assertJsonPath('data.seo.en.title', 'Category SEO');
+        $this->retire($id)->assertOk()->assertJsonPath('data.version', 3)->assertJsonPath('data.is_active', false)
+            ->assertJsonPath('data.seo.en.canonical_url', 'https://example.test/heart-child')
+            ->assertJsonPath('data.descriptions.en', '<p><strong>Rich category</strong></p>');
         $this->getJson(self::BASE.'/'.$id.'/versions')->assertOk()->assertJsonPath('meta.pagination.total', 3)
-            ->assertJsonPath('data.2.labels.fa', 'سلامت قلب')->assertJsonPath('data.2.is_active', true);
+            ->assertJsonPath('data.2.labels.fa', 'سلامت قلب')->assertJsonPath('data.2.is_active', true)
+            ->assertJsonPath('data.2.descriptions.en', 'Educational topic')->assertJsonMissingPath('data.2.seo');
         $this->getJson('/api/admin/articles/'.$article->public_id)->assertOk()->assertJsonPath('data.published.taxonomy.0.labels.en', 'Heart health')
             ->assertJsonPath('data.published.taxonomy.0.currently_active', false)->assertJsonPath('data.published.taxonomy.0.version', 1);
         $this->assertEquals($articleBefore, DB::table('articles')->find($article->id));
@@ -133,6 +140,27 @@ class ArticleTaxonomyWriteTest extends TestCase
         $this->assertSame(['can_create' => false, 'can_update' => false, 'can_retire' => false], array_intersect_key($this->context($id), array_flip(['can_create', 'can_update', 'can_retire'])));
         $this->assertSame(3, $this->context($id)['current']['version']);
         $this->assertSame('Changed title', $this->context($id)['current']['labels']['en']);
+    }
+
+    public function test_tag_seo_only_edits_and_legacy_label_edits_preserve_rich_descriptions(): void
+    {
+        $this->signIn();
+        $description = '<p><em>توضیحات برچسب</em></p>';
+        $id = $this->postJson(self::BASE, $this->body(replace: ['kind' => 'tag', 'descriptions' => ['fa' => $description],
+            'seo' => ['fa' => ['title' => 'عنوان اصلی']]]))->assertCreated()->json('data.id');
+        $input = $this->body($id, ['seo' => ['fa' => ['title' => 'عنوان تازه']]]);
+        unset($input['descriptions'], $input['reason']);
+        $this->putJson(self::BASE.'/'.$id, $input)->assertOk()->assertJsonPath('data.version', 2)
+            ->assertJsonPath('data.descriptions.fa', $description)->assertJsonPath('data.seo.fa.title', 'عنوان تازه');
+        $this->assertNull(DB::table('audit_events')->where('action', 'admin.article_term.updated')->value('reason'));
+        $legacy = $this->body($id, ['labels' => ['en' => 'Renamed tag']]);
+        unset($legacy['descriptions']);
+        $this->putJson(self::BASE.'/'.$id, $legacy)->assertOk()->assertJsonPath('data.version', 3)
+            ->assertJsonPath('data.descriptions.fa', $description)->assertJsonPath('data.seo.fa.title', 'عنوان تازه');
+        $before = $this->fingerprint();
+        $this->putJson(self::BASE.'/'.$id, $this->body($id, ['seo' => ['fa' => ['canonical_url' => 'javascript:alert(1)']]]))
+            ->assertUnprocessable();
+        $this->assertSame($before, $this->fingerprint());
     }
 
     public function test_stale_duplicate_and_cross_actor_target_or_reader_revisions_cannot_write(): void
@@ -245,7 +273,9 @@ class ArticleTaxonomyWriteTest extends TestCase
     {
         $this->signIn();
         $body = $this->body();
-        $this->withSession(['auth.password_confirmed_at' => time() - 10000])->postJson(self::BASE, $body)->assertStatus(423);
+        $this->withSession([
+            'auth.password_confirmed_at' => time() - (int) config('auth.high_authority_password_timeout') - 1,
+        ])->postJson(self::BASE, $body)->assertStatus(423);
         $this->withSession(['auth.password_confirmed_at' => time()]);
         config(['article_content.enabled' => false]);
         $this->postJson(self::BASE, $body)->assertStatus(503);

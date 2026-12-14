@@ -69,7 +69,7 @@ class AdminIdentityCredentialTest extends TestCase
         $this->assertStringNotContainsString($passphrase, json_encode($event->toArray(), JSON_THROW_ON_ERROR));
     }
 
-    public function test_admin_identity_creation_and_update_require_a_reason(): void
+    public function test_admin_creation_requires_a_reason_and_routine_name_edit_does_not(): void
     {
         $rootAdmin = User::factory()->rootAdmin()->create();
         $admin = User::factory()->admin()->create([
@@ -89,8 +89,11 @@ class AdminIdentityCredentialTest extends TestCase
                 'expected_revision' => app(\App\Services\PanelProfileService::class)->revision($admin),
                 'reason' => null,
             ])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('reason');
+            ->assertOk();
+
+        $event = AuditEvent::query()->where('subject_id', $admin->id)->sole();
+        $this->assertSame('Updated', $admin->fresh()->first_name);
+        $this->assertNull($event->reason);
     }
 
     public function test_general_identity_update_cannot_replace_a_password(): void

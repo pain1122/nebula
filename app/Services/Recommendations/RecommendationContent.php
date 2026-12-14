@@ -3,7 +3,7 @@
 namespace App\Services\Recommendations;
 
 use App\Services\Content\ArticleSnapshots;
-use App\Services\Health\HealthCatalog;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use SensitiveParameter;
@@ -13,7 +13,7 @@ final class RecommendationContent
 {
     public function __construct(private readonly ArticleSnapshots $articles) {}
 
-    public function input(#[SensitiveParameter] array $input): array
+    public function input(#[SensitiveParameter] array $input, array $retainedTargets = []): array
     {
         $fields = ['definition', 'translations', 'population', 'limitations', 'sources', 'targets', 'priority'];
         if (array_diff($fields, array_keys($input)) || array_diff(array_keys($input), $fields) || ! is_array($input['definition'] ?? null)) {
@@ -43,9 +43,15 @@ final class RecommendationContent
             $sources[] = ['label' => $this->text($source['label'] ?? null, 200), 'url' => $url];
         }
         $targets = [];
+        $retained = array_column($retainedTargets, null, 'id');
         foreach ($input['targets'] as $publicId) {
             if (! is_string($publicId) || ! preg_match('/\A[0-7][0-9a-hjkmnp-tv-z]{25}\z/', $publicId) || isset($targets[$publicId])) {
                 throw new InvalidArgumentException('Invalid recommendation target.');
+            }
+            if (isset($retained[$publicId])) {
+                $targets[$publicId] = $retained[$publicId];
+
+                continue;
             }
             $article = DB::table('articles')->where('public_id', $publicId)->whereNull('archived_at')->sharedLock()->first();
             abort_unless($article !== null && $article->published_version !== null, 409);
@@ -63,52 +69,71 @@ final class RecommendationContent
             'targets' => array_values($targets), 'priority' => $input['priority']];
     }
 
-    public function hash(array $value, int $author): string
+    public function hash(array $value): string
     {
-        return hash('sha256', $this->canonical(['schema_version' => 1, 'health_catalog_version' => HealthCatalog::VERSION,
-            'evaluator_version' => RuleCondition::EVALUATOR_VERSION, 'actor_user_id' => $author, ...$value]));
+        return hash('sha256', $this->canonical($value));
     }
 
     public function snapshot(object $row): array
     {
-        $keys = ['definition', 'translations', 'population', 'limitations', 'sources', 'targets', 'priority'];
-        $value = [];
-        if ((int) $row->schema_version !== 1 || $row->health_catalog_version !== HealthCatalog::VERSION
-            || $row->evaluator_version !== RuleCondition::EVALUATOR_VERSION) {
-            throw new UnexpectedValueException('Recommendation version unavailable.');
-        }
-        foreach ($keys as $key) {
-            $value[$key] = $key === 'priority' ? (int) $row->$key : json_decode($row->$key, true, 16, JSON_THROW_ON_ERROR);
-        }
-        if (! hash_equals($row->content_hash, $this->hash($value, (int) $row->actor_user_id))
-            || $this->canonical(RuleCondition::fromArray($value['definition'])->definition()) !== $this->canonical($value['definition'])) {
-            throw new UnexpectedValueException('Recommendation version unavailable.');
+        $value = json_decode($row->content, true, 16, JSON_THROW_ON_ERROR);
+        if (! is_array($value) || ! hash_equals($row->content_hash, $this->hash($value))) {
+            throw new UnexpectedValueException('Stored recommendation rule is unavailable.');
         }
 
-        return ['id' => $row->public_id, 'version' => (int) $row->version, 'content_hash' => $row->content_hash,
-            'author_id' => (int) $row->actor_user_id, 'recorded_at' => $row->recorded_at, ...$value];
+        return $value;
     }
 
-    public function targetsCurrent(object $row, array $snapshot): bool
+    /** Load the publication pins for an entire set of rules under the article catalog lock. */
+    public function publishedTargets(iterable $snapshots): Collection
     {
-        $bindings = DB::table('recommendation_rule_version_targets')->where('rule_id', $row->rule_id)->where('rule_version', $row->version)
-            ->orderBy('article_id')->sharedLock()->get();
-        if ($bindings->count() !== count($snapshot['targets']) || $snapshot['targets'] === []) {
+        $ids = [];
+        foreach ($snapshots as $snapshot) {
+            foreach ($snapshot['targets'] as $target) {
+                $ids[$target['id']] = true;
+            }
+        }
+        if ($ids === []) {
+            return collect();
+        }
+
+        return DB::table('articles as a')
+            ->join('article_versions as v', fn ($join) => $join
+                ->on('v.article_id', '=', 'a.id')->on('v.version', '=', 'a.published_version'))
+            ->whereIn('a.public_id', array_keys($ids))->whereNull('a.archived_at')->sharedLock()
+            ->get(['a.public_id as article_id', 'v.id', 'v.public_id', 'v.version', 'v.content_hash'])
+            ->keyBy('article_id');
+    }
+
+    public function targetPinsCurrent(array $snapshot, Collection $published): bool
+    {
+        if ($snapshot['targets'] === []) {
             return false;
         }
         foreach ($snapshot['targets'] as $target) {
             if (($target['kind'] ?? null) !== 'article') {
                 return false;
             }
-            $article = DB::table('articles')->where('public_id', $target['id'])->sharedLock()->first();
-            if ($article === null || $article->archived_at !== null || (int) $article->published_version !== $target['version']) {
+            $version = $published->get($target['id']);
+            if ($version === null || (int) $version->version !== $target['version'] || $version->public_id !== $target['version_id']
+                || ! hash_equals($version->content_hash, $target['content_hash'])) {
                 return false;
             }
-            $version = DB::table('article_versions')->where('article_id', $article->id)->where('version', $target['version'])->sharedLock()->first();
-            $binding = $bindings->first(fn ($binding) => (int) $binding->article_id === (int) $article->id);
-            if ($version === null || $version->public_id !== $target['version_id'] || ! hash_equals($version->content_hash, $target['content_hash'])
-                || $binding === null || (int) $binding->article_version !== $target['version'] || ! hash_equals($binding->content_hash, $target['content_hash'])
-                || $this->articles->version($version)['publishable_languages'] === []) {
+        }
+
+        return true;
+    }
+
+    /** Full verification used by the article metadata apply tool. */
+    public function targetsCurrent(array $snapshot): bool
+    {
+        $published = $this->publishedTargets([$snapshot]);
+        if (! $this->targetPinsCurrent($snapshot, $published)) {
+            return false;
+        }
+        foreach ($published as $target) {
+            $row = DB::table('article_versions')->where('id', $target->id)->sharedLock()->first();
+            if ($row === null || $this->articles->version($row)['publishable_languages'] === []) {
                 return false;
             }
         }

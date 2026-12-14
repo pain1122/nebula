@@ -1,0 +1,12 @@
+.solar-calendar-popover {
+  --vz-popover-max-width: 22rem;
+  width: min(22rem, calc(100vw - 1rem));
+}
+
+.solar-calendar-year {
+  width: 4.5rem;
+}
+
+.solar-calendar-days {
+  table-layout: fixed;
+}

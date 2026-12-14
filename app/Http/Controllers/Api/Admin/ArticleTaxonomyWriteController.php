@@ -42,7 +42,9 @@ final class ArticleTaxonomyWriteController extends ApiController
             }
             $data = $operation === 'context' ? $writer->context($request, $id) : $writer->mutate($request, $id, $operation);
 
-            return $this->successResponse(data: $data, status: $operation === 'create' ? 201 : 200);
+            $created = $operation === 'create' && ($data['import']['replayed'] ?? false) !== true;
+
+            return $this->successResponse(data: $data, status: $created ? 201 : 200);
         } catch (ValidationException) {
             return $this->errorResponse('Invalid article taxonomy input.', 422);
         } catch (HttpExceptionInterface $error) {

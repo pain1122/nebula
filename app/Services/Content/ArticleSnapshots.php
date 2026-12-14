@@ -29,7 +29,8 @@ final class ArticleSnapshots
 
     public function term(object $term, object $version): array
     {
-        $this->require((int) $version->term_id === (int) $term->id && (int) $version->schema_version === 1
+        $schema = (int) $version->schema_version;
+        $this->require((int) $version->term_id === (int) $term->id && in_array($schema, [1, 2], true)
             && (int) $version->version > 0 && in_array($term->kind, ['category', 'topic', 'tag'], true)
             && preg_match('/\A[a-z0-9][a-z0-9-]{1,158}[a-z0-9]\z/', $term->slug) === 1);
         $parent = null;
@@ -42,17 +43,39 @@ final class ArticleSnapshots
             $this->require((bool) $term->is_active === (bool) $version->is_active && $term->parent_id === $version->parent_id);
         }
 
+        $editorial = $schema === 1
+            ? ['descriptions' => $this->localized($version->descriptions ?? '{}', 1000, false)]
+            : $this->termEditorial($version->descriptions ?? '');
+
         return ['id' => $this->publicId($term->public_id), 'version_id' => $this->publicId($version->public_id),
             'kind' => $term->kind, 'slug' => $term->slug, 'version' => (int) $version->version,
-            'labels' => $this->localized($version->labels, 200, true),
-            'descriptions' => $this->localized($version->descriptions ?? '{}', 1000, false),
-            'is_active' => (bool) $version->is_active, 'parent_id' => $parent];
+            'labels' => $this->termLabels($version->labels)] + $editorial + [
+                'is_active' => (bool) $version->is_active, 'parent_id' => $parent,
+            ];
+    }
+
+    public function termLabels(string $labels): array
+    {
+        return $this->localized($labels, 200, true);
+    }
+
+    private function termEditorial(string $stored): array
+    {
+        $input = $this->decode($stored, ArticleContent::TAXONOMY_EDITORIAL_BYTES);
+        try {
+            $prepared = $this->content->taxonomyEditorial($input);
+        } catch (ValidationException) {
+            throw new UnexpectedValueException('Stored taxonomy content is unavailable.');
+        }
+        $this->require(hash_equals($this->content->hash($input), $this->content->hash($prepared)));
+
+        return $prepared + ['description_format' => 'html'];
     }
 
     public function version(object $row): array
     {
         $this->require(in_array((int) $row->schema_version, [1, 2, 3], true) && (int) $row->version > 0 && $row->health_catalog_version === HealthCatalog::VERSION);
-        $raw = ['schema_version' => (int) $row->schema_version, 'translations' => $this->decode($row->translations),
+        $raw = ['schema_version' => (int) $row->schema_version, 'translations' => $this->decode($row->translations, ArticleBodyPolicy::MAX_JSON_BYTES),
             'health_catalog_version' => $row->health_catalog_version, 'health_references' => $this->decode($row->health_references),
             'source_links' => $this->decode($row->source_links)];
         if ((int) $row->schema_version === 3) {
@@ -72,7 +95,7 @@ final class ArticleSnapshots
             if ((int) $row->schema_version === 3) {
                 $input['presentation'] = $raw['presentation'];
             }
-            $prepared = $this->content->prepare($input, (int) $row->schema_version, true);
+            $prepared = $this->content->prepare($input, (int) $row->schema_version, true, true);
         } catch (ValidationException) {
             throw new UnexpectedValueException('Stored article content is unavailable.');
         }
@@ -105,9 +128,9 @@ final class ArticleSnapshots
             + ((int) $row->schema_version === 3 ? ['presentation' => $prepared['presentation']] : []);
     }
 
-    public function decode(string $value): array
+    public function decode(string $value, int $maxBytes = 500000): array
     {
-        $this->require(strlen($value) <= 500000);
+        $this->require(strlen($value) <= $maxBytes);
         $data = json_decode($value, true, 24, JSON_THROW_ON_ERROR);
         $this->require(is_array($data));
 
@@ -118,6 +141,9 @@ final class ArticleSnapshots
     {
         $snapshot['labels'] = (object) $snapshot['labels'];
         $snapshot['descriptions'] = (object) $snapshot['descriptions'];
+        if (isset($snapshot['seo'])) {
+            $snapshot['seo'] = (object) $snapshot['seo'];
+        }
 
         return $snapshot;
     }

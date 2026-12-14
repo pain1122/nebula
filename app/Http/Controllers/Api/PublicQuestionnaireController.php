@@ -14,7 +14,7 @@ class PublicQuestionnaireController extends Controller
     public function index(Request $request)
     {
         $search = $request->query('q');
-        $items = Questionnaire::query()
+        $items = Questionnaire::query()->scored()
             ->select(['id', 'title', 'slug', 'cover_image_url', 'updated_at'])
             ->where('status', 'published')
             ->when($search, function ($query) use ($search): void {
@@ -48,7 +48,7 @@ class PublicQuestionnaireController extends Controller
 
     public function show(string $slug)
     {
-        $questionnaire = Questionnaire::query()
+        $questionnaire = Questionnaire::query()->scored()
             ->where('status', 'published')
             ->where('slug', $slug)
             ->with([

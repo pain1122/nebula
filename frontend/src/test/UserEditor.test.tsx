@@ -100,7 +100,7 @@ const fillCreation = async () => {
     last_name: "Sample",
     email: "ada@example.test",
     phone: "۰۹۱۲۳۴۵۶۷۸۹",
-    birth_date: "1990-04-15",
+    birth_date: "۱۳۶۹/۰۱/۲۶",
     NID: "۰۰۱۲۳۴۵۶۷۸",
     city: "Tehran",
   })) {
@@ -126,8 +126,13 @@ describe("real user editor", () => {
     expect(dialog.textContent).not.toMatch(/users\./);
     expect(screen.getByLabelText(locale === "en" ? /Birth date/ : /تاریخ تولد/)).toHaveAttribute(
       "type",
-      "date",
+      "text",
     );
+    expect(
+      screen.getByRole("button", {
+        name: locale === "en" ? "Open Solar Hijri calendar" : "باز کردن تقویم شمسی",
+      }),
+    ).toBeVisible();
     expect(
       screen.queryByRole("option", { name: locale === "en" ? "Administrator" : "مدیر" }),
     ).not.toBeInTheDocument();

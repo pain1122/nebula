@@ -34,6 +34,7 @@ export default function MedicalCreateDialog({
       onUncertain={onUncertain}
       target={{
         title: t("adminManage.newMedicalRequest"),
+        reasonRequired: true,
         path: "/api/admin/medical-requests",
         method: "POST",
         body: {

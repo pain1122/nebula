@@ -130,9 +130,16 @@ export const bookingApi = checkupinoApi
         }),
         transformResponse: (response: ApiEnvelope<readonly BookingSlot[]>) => response.data,
       }),
-      patientReservations: builder.query<ListResult<PanelReservation>, number>({
+      patientReservations: builder.query<
+        ListResult<PanelReservation>,
+        number | { page: number; reservation: string }
+      >({
         providesTags: ["PatientReservations"],
-        query: (page) => ({ method: "GET", path: "/api/my/reservations", query: { page } }),
+        query: (value) => ({
+          method: "GET",
+          path: "/api/my/reservations",
+          query: typeof value === "number" ? { page: value } : value,
+        }),
         transformResponse: (response) => adaptEnvelopePaginatorList<PanelReservation>(response),
       }),
       doctorReservations: builder.query<ListResult<PanelReservation>, number>({

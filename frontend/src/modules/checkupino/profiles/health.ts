@@ -3,6 +3,13 @@ import { clinicalRequest } from "./onboarding";
 import { normalizeNumericInput } from "../preferences/localization";
 
 export const healthStatuses = ["yes", "no", "unknown", "declined"] as const;
+export const recommendationAnswerFields = [
+  "conditions",
+  "smoking",
+  "low_activity",
+  "stress",
+  "pregnancy",
+] as const;
 export const lifestyleCodes = [
   "smoking",
   "alcohol",
@@ -17,6 +24,7 @@ const facts = z
   .object({
     birth_date: date.nullable().optional(),
     gender: z.enum(["male", "female"]).nullable().optional(),
+    pregnancy: status.nullable().optional(),
     conditions: selection.nullable().optional(),
     allergies: selection.nullable().optional(),
     smoking: status.nullable().optional(),
@@ -62,6 +70,7 @@ export const healthProfile = z
       })
       .strict(),
     facts,
+    recommendation_answers_confirmed: z.boolean().optional(),
     provenance: z.record(
       z.string(),
       z
@@ -99,6 +108,7 @@ export function healthChanges(
 ) {
   const changes: HealthFacts = {};
   for (const key of Object.keys(draft) as (keyof HealthFacts)[]) {
+    if (key === "pregnancy" && draft.gender !== "female") continue;
     if (JSON.stringify(draft[key] ?? null) !== JSON.stringify(profile.facts[key] ?? null))
       Object.assign(changes, { [key]: draft[key] ?? null });
   }

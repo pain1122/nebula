@@ -18,6 +18,7 @@ import {
 } from "../../modules/checkupino/preferences/localization";
 import ActionDialog, { type ActionTarget } from "./ActionDialog";
 import DetailBox from "./DetailBox";
+import IntakeQuestionnaireEditor from "./IntakeQuestionnaireEditor";
 import QuestionnaireRichTextEditor from "./QuestionnaireRichTextEditor";
 
 type EditorValues = ReturnType<typeof questionnairePayload>;
@@ -103,6 +104,7 @@ function Editor({
       title: t(archive ? "adminManage.archive" : "adminManage.save"),
       path: `/api/admin/questionnaires${row ? `/${row.id}` : ""}`,
       method: archive ? "DELETE" : row ? "PUT" : "POST",
+      reasonRequired: archive,
       body: { ...(!archive ? values : {}), ...(row ? { expected_version: row.version } : {}) },
       verify,
     });
@@ -492,6 +494,7 @@ export default function QuestionnaireDetail() {
   const { questionnaireId = "" } = useParams();
   const [search] = useSearchParams();
   const create = questionnaireId === "0";
+  const intake = create && search.get("type") === "intake";
   const valid = create || validNumericId(questionnaireId);
   const { currentData, isFetching, error, refetch } = useAdminQuestionnaireQuery(
     Number(questionnaireId),
@@ -527,6 +530,12 @@ export default function QuestionnaireDetail() {
           </p>
         ) : !create && isFetching ? (
           <output>{t("adminManage.loading")}</output>
+        ) : intake || currentData?.type === "intake" ? (
+          <IntakeQuestionnaireEditor
+            key={currentData?.version ?? "create-intake"}
+            row={create ? undefined : currentData}
+            onSaved={() => navigate("/questionnaires", { replace: true })}
+          />
         ) : create || currentData ? (
           <Editor
             key={currentData?.version ?? "create"}

@@ -324,12 +324,9 @@ describe("administration controls", () => {
     await userEvent.type(content, "<p><strong>Formatted introduction</strong></p>");
     await userEvent.click(screen.getByRole("button", { name: en["adminManage.save"] }));
     expect(screen.getByRole("dialog")).toBeVisible();
-    expect(screen.getByRole("button", { name: en["adminManage.confirm"] })).toBeDisabled();
+    expect(screen.getByRole("button", { name: en["adminManage.confirm"] })).toBeEnabled();
     expect(execute.mock.calls.every(([request]) => request.method === "GET")).toBe(true);
-    await userEvent.type(
-      screen.getByLabelText(en["adminManage.reason"]),
-      "Synthetic content review",
-    );
+    expect(screen.queryByLabelText(en["adminManage.reason"])).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: en["adminManage.confirm"] }));
     await waitFor(() =>
       expect(execute.mock.calls.filter(([request]) => request.method === "PUT")).toHaveLength(1),
@@ -338,8 +335,8 @@ describe("administration controls", () => {
     expect(write?.body).toMatchObject({
       content_html: "<p><strong>Formatted introduction</strong></p>",
       expected_version: 1,
-      reason: "Synthetic content review",
     });
+    expect(write?.body).not.toHaveProperty("reason");
     expect(
       execute.mock.calls.some(([request]) => request.path.includes("questionnaire-submissions")),
     ).toBe(false);
@@ -472,7 +469,7 @@ describe("administration controls", () => {
         onSaved={saved}
       />,
     );
-    await userEvent.type(screen.getByLabelText(en["adminManage.reason"]), "Synthetic reason");
+    expect(screen.queryByLabelText(en["adminManage.reason"])).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: en["adminManage.confirm"] }));
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent(en["adminManage.uncertain"]),

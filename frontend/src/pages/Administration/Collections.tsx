@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SolarDateInput } from "../../modules/checkupino/forms";
 import { Link, useSearchParams } from "react-router-dom";
 import { Card, CardBody, CardHeader, Container } from "reactstrap";
 import BreadCrumb from "../../Components/Common/BreadCrumb";
@@ -166,9 +167,14 @@ export function Collection({ kind }: { readonly kind: AdminCollection }) {
             <div className="d-flex flex-wrap align-items-center gap-2">
               <h5 className="card-title flex-grow-1 mb-0">{t(`adminManage.${kind}`)}</h5>
               {kind === "questionnaires" ? (
-                <Link className="btn btn-primary" to="/questionnaires/0">
-                  {t("adminManage.create")}
-                </Link>
+                <>
+                  <Link className="btn btn-primary" to="/questionnaires/0">
+                    {t("adminManage.create")}
+                  </Link>
+                  <Link className="btn btn-soft-primary" to="/questionnaires/0?type=intake">
+                    {t("intake.create")}
+                  </Link>
+                </>
               ) : null}
               {kind === "medical-requests" ? (
                 <button
@@ -253,15 +259,19 @@ export function Collection({ kind }: { readonly kind: AdminCollection }) {
                             kind === "medical-requests" ? "medicalStatus" : "questionnaireStatus"
                           ]
                         : choices[key];
+                    const id = `collection-${kind}-${key}`;
                     return (
-                      <label key={key} className="form-label mb-0">
-                        {t(
-                          kind === "questionnaire-submissions" && key === "user_id"
-                            ? "adminManage.account_id"
-                            : `adminManage.${key}`,
-                        )}
+                      <div key={key}>
+                        <label htmlFor={id} className="form-label mb-0">
+                          {t(
+                            kind === "questionnaire-submissions" && key === "user_id"
+                              ? "adminManage.account_id"
+                              : `adminManage.${key}`,
+                          )}
+                        </label>
                         {options ? (
                           <select
+                            id={id}
                             className="form-select"
                             value={String(filters[key] ?? "")}
                             onChange={(event) => setFilter(key, event.target.value || undefined)}
@@ -273,20 +283,24 @@ export function Collection({ kind }: { readonly kind: AdminCollection }) {
                               </option>
                             ))}
                           </select>
+                        ) : key === "from" || key === "to" ? (
+                          <SolarDateInput
+                            id={id}
+                            locale={locale}
+                            value={String(filters[key] ?? "")}
+                            onValueChange={(date) => setFilter(key, date || undefined)}
+                          />
                         ) : (
                           <input
+                            id={id}
                             className="form-control"
-                            type={key === "from" || key === "to" ? "date" : "number"}
-                            min={
-                              key === "from" || key === "to" || key.startsWith("score_")
-                                ? undefined
-                                : 1
-                            }
+                            type="number"
+                            min={key.startsWith("score_") ? undefined : 1}
                             value={String(filters[key] ?? "")}
                             onChange={(event) => setFilter(key, event.target.value || undefined)}
                           />
                         )}
-                      </label>
+                      </div>
                     );
                   })}
                 </>

@@ -688,16 +688,19 @@ const parseStaticImports = (_file, text) => {
 };
 
 const rawEnvironmentReads = [...sourceTexts.entries()].flatMap(([file, sourceText]) =>
-  [...stripComments(sourceText).matchAll(/\b(import\.meta\.env|process\.env)\b/g)].map((match) => ({
-    expression: match[1],
-    file: normalize(path.relative(root, file)),
-  })),
+  [...stripComments(sourceText).matchAll(/\b(?:import\.meta\.env|process\.env)\b(?:\.\w+)?/g)].map(
+    (match) => ({ expression: match[0], file: normalize(path.relative(root, file)) }),
+  ),
 );
-if (
-  rawEnvironmentReads.length !== 1 ||
-  rawEnvironmentReads[0].file !== "src/core/runtime/config.ts" ||
-  rawEnvironmentReads[0].expression !== "import.meta.env"
-) {
+const allowedEnvironmentReads = [
+  { expression: "import.meta.env", file: "src/core/runtime/config.ts" },
+  // The opt-in Vitest specimen run reads a private local path in Node only.
+  {
+    expression: "process.env.CHECKUPINO_ARTICLE_BODY_SPECIMENS",
+    file: "src/test/ArticleBodyPolicy.test.tsx",
+  },
+];
+if (JSON.stringify(rawEnvironmentReads) !== JSON.stringify(allowedEnvironmentReads)) {
   fail(`raw runtime environment reads changed: ${JSON.stringify(rawEnvironmentReads)}`);
 }
 

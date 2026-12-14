@@ -217,7 +217,7 @@ describe("catalog panels", () => {
   const fillCreate = async () => {
     await userEvent.type(screen.getByLabelText(en["catalog.name"]), "Synthetic new category");
     await userEvent.type(screen.getByLabelText(en["catalog.slug"]), "synthetic-new-category");
-    await userEvent.type(screen.getByLabelText(en["adminManage.reason"]), "Synthetic reason");
+    expect(screen.queryByLabelText(en["adminManage.reason"])).toBeNull();
     await userEvent.click(screen.getByRole("checkbox", { name: en["catalog.confirmChange"] }));
   };
   it.each(["en", "fa"] as const)(
@@ -247,7 +247,6 @@ describe("catalog panels", () => {
       body: {
         name: "Synthetic new category",
         slug: "synthetic-new-category",
-        reason: "Synthetic reason",
         confirmed: true,
         expected_revision: "a".repeat(64),
       },

@@ -94,11 +94,13 @@ export const createUserEditorSchema = (
         .string()
         .refine(
           (role) =>
-            staffOnly
-              ? manageAdminIdentities && role === "admin"
-              : role === "patient" ||
-                role === "doctor" ||
-                (manageAdminIdentities && role === "admin"),
+            originalRole === "patient"
+              ? role === "patient"
+              : staffOnly
+                ? manageAdminIdentities && role === "admin"
+                : role === "patient" ||
+                  role === "doctor" ||
+                  (manageAdminIdentities && role === "admin"),
           copy("users.validation.role"),
         ),
       patient_status: z
@@ -127,7 +129,11 @@ export const createUserEditorSchema = (
           path: ["password_confirmation"],
           message: copy("users.validation.passwordMatch"),
         });
-      if ((originalRole === "admin" || values.role === "admin") && !values.reason)
+      if (
+        values.role !== originalRole &&
+        (originalRole === "admin" || values.role === "admin") &&
+        !values.reason
+      )
         context.addIssue({
           code: "custom",
           path: ["reason"],

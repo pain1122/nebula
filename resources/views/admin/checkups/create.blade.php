@@ -45,11 +45,6 @@
                 <textarea name="description" rows="3" class="w-full border rounded p-2">{{ old('description') }}</textarea>
                 @error('description') <div class="text-red-600 text-sm">{{ $message }}</div> @enderror
             </div>
-            <div>
-                <label class="block mb-1">دلیل ایجاد</label>
-                <textarea name="reason" rows="2" class="w-full border rounded p-2">{{ old('reason') }}</textarea>
-                @error('reason') <div class="text-red-600 text-sm">{{ $message }}</div> @enderror
-            </div>
             @foreach ($errors->all() as $e) <div class="text-red-600 text-sm">{{ $e }}</div> @endforeach
             <div class="flex justify-end"><button class="px-4 py-2 bg-blue-600 text-white rounded">ثبت</button></div>
         </form>

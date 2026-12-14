@@ -51,6 +51,7 @@ export default function GeneralSettingEditor({
       target={{
         title: t(change.operation === "reset" ? "generalSettings.reset" : "generalSettings.save"),
         path: generalSettingPath(change.key),
+        reasonRequired: true,
         method: "PUT",
         body: {
           operation: change.operation,

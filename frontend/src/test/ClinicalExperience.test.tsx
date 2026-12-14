@@ -207,30 +207,49 @@ describe("role-owned clinical dashboard and published questionnaire catalog", ()
     [true, "fa"],
   ] as const)("shows only owner links for doctor=%s in %s", async (doctor, locale) => {
     identity.roles = [doctor ? "doctor" : "patient"];
-    execute.mockImplementation(async (request) =>
-      request.path === "/api/panel-profile"
-        ? reply({ data: profile() })
-        : reply({
-            success: true,
-            data: {
-              owner_id: 4,
-              scope: "doctor_confirmed",
-              from: String(request.query?.from),
-              until: String(request.query?.until),
-              timezone: "Asia/Tehran",
-              limit: 200,
-              has_more: false,
-              appointments: [],
-            },
-            meta: { read_only: true, generated_at: "2026-10-18T00:00:00Z" },
-          }),
-    );
+    execute.mockImplementation(async (request) => {
+      if (request.path === "/api/panel-profile") return reply({ data: profile() });
+      if (request.path === "/api/my/health-intakes") return reply({ data: { items: [] } });
+      if (request.path === "/api/my/health-intakes/panel-access")
+        return reply({ data: { state: "not_configured" } });
+      if (request.path === "/api/my/health-intakes/latest/advice")
+        return reply({ data: { assessment: null } });
+      if (request.path === "/api/my/recommendations")
+        return reply({ success: true, data: { state: "unavailable", items: [] } });
+      if (request.path === "/api/my/articles")
+        return reply({
+          success: true,
+          data: [],
+          meta: { pagination: { current_page: 1, last_page: 1, per_page: 6, total: 0 } },
+        });
+      return reply({
+        success: true,
+        data: {
+          owner_id: 4,
+          scope: "doctor_confirmed",
+          from: String(request.query?.from),
+          until: String(request.query?.until),
+          timezone: "Asia/Tehran",
+          limit: 200,
+          has_more: false,
+          appointments: [],
+        },
+        meta: { read_only: true, generated_at: "2026-10-18T00:00:00Z" },
+      });
+    });
     await page(<ClinicalDashboard doctor={doctor} />, locale);
     const copy = locale === "fa" ? fa : en;
-    const fileLink = await screen.findByRole("link", { name: copy["clinicalHome.openFiles"] });
-    expect(fileLink).toHaveAttribute(
-      "href",
-      (doctor ? "/doctor" : "/my") + "/reservations/" + id + "/medical",
+    await screen.findByRole("heading", { name: copy["clinicalHome.appointments"] });
+    expect(document.querySelector('a[href$="/medical"]')?.getAttribute("href") ?? null).toBe(
+      doctor ? "/doctor/reservations/" + id + "/medical" : null,
+    );
+    expect(
+      document.querySelector('a[href^="/my/reservations?reservation="]')?.getAttribute("href") ??
+        null,
+    ).toBe(doctor ? null : "/my/reservations?reservation=" + id);
+    expect(screen.queryByText(copy["profileOverview.activity"]) !== null).toBe(doctor);
+    expect(screen.queryByText(copy["profileOverview.count.medical_requests"]) !== null).toBe(
+      doctor,
     );
     expect(screen.queryByRole("link", { name: copy["questionnaire.catalog"] }) !== null).toBe(
       !doctor,
@@ -240,7 +259,15 @@ describe("role-owned clinical dashboard and published questionnaire catalog", ()
         ([request]) =>
           [
             "/api/panel-profile",
-            ...(doctor ? ["/api/doctor/dashboard/appointments"] : []),
+            ...(doctor
+              ? ["/api/doctor/dashboard/appointments"]
+              : [
+                  "/api/my/articles",
+                  "/api/my/recommendations",
+                  "/api/my/health-intakes",
+                  "/api/my/health-intakes/panel-access",
+                  "/api/my/health-intakes/latest/advice",
+                ]),
           ].includes(request.path) && request.method === "GET",
       ),
     ).toBe(true);

@@ -1,0 +1,12 @@
+.article-contents {
+  overflow-wrap: anywhere;
+}
+.article-contents li[data-level="h3"] {
+  margin-inline-start: 1rem;
+}
+.article-contents li[data-level="h4"] {
+  margin-inline-start: 2rem;
+}
+.article-contents-body :is(h2, h3, h4)[id] {
+  scroll-margin-block-start: 5.5rem;
+}

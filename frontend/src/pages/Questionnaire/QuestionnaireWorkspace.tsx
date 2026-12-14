@@ -9,6 +9,7 @@ import {
   formatProductNumber,
 } from "../../modules/checkupino/preferences/localization";
 import PatientQuestionnaire from "./PatientQuestionnaire";
+import PatientIntake, { PatientIntakeList } from "./PatientIntake";
 import QuestionnaireHistory from "./QuestionnaireHistory";
 
 export default function QuestionnaireWorkspace() {
@@ -16,13 +17,17 @@ export default function QuestionnaireWorkspace() {
   const [search, setSearch] = useSearchParams();
   const [page, setPage] = useState(1);
   const history = search.get("view") === "submissions" || search.has("submission");
+  const intakeId = search.get("intake");
+  const intake = !history && (search.get("view") === "intake" || intakeId !== null);
   const query = usePublishedQuestionnairesQuery(page, {
-    skip: history,
+    skip: history || intake,
     refetchOnMountOrArgChange: true,
   });
   const slug = search.get("slug");
   const validSlug =
-    !history && slug && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) && slug.length <= 255 ? slug : null;
+    !history && !intake && slug && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) && slug.length <= 255
+      ? slug
+      : null;
   const locale = normalizeProductLocale(i18n.resolvedLanguage);
   // No remote cover URL is fetched: the thumbnail publication workflow is a separate gate.
   return (
@@ -40,7 +45,7 @@ export default function QuestionnaireWorkspace() {
                 <h1 className="h3">{t("questionnaire.catalog")}</h1>
                 <p className="text-muted mb-0">{t("questionnaire.catalogIntro")}</p>
               </div>
-              {!history && (
+              {!history && !intake && (
                 <button
                   className="btn btn-light ms-auto"
                   disabled={query.isFetching}
@@ -53,11 +58,18 @@ export default function QuestionnaireWorkspace() {
           </Card>
           <nav className="nav nav-pills gap-2 mb-4" aria-label={t("questionnaire.catalog")}>
             <Link
-              className={"nav-link " + (!history ? "active" : "")}
-              aria-current={!history ? "page" : undefined}
+              className={"nav-link " + (!history && !intake ? "active" : "")}
+              aria-current={!history && !intake ? "page" : undefined}
               to="?"
             >
               {t("questionnaire.available")}
+            </Link>
+            <Link
+              className={"nav-link " + (intake ? "active" : "")}
+              aria-current={intake ? "page" : undefined}
+              to="?view=intake"
+            >
+              {t("intake.title")}
             </Link>
             <Link
               className={"nav-link " + (history ? "active" : "")}
@@ -68,7 +80,16 @@ export default function QuestionnaireWorkspace() {
             </Link>
           </nav>
           {history && <QuestionnaireHistory />}
+          {intake &&
+            (intakeId === null ? (
+              <PatientIntakeList />
+            ) : /^[0-7][0-9a-hjkmnp-tv-z]{25}$/i.test(intakeId) ? (
+              <PatientIntake key={intakeId} intakeId={intakeId} />
+            ) : (
+              <p role="alert">{t("intake.unavailable")}</p>
+            ))}
           {!history &&
+            !intake &&
             !validSlug &&
             (query.isFetching ? (
               <LoadingState locale={locale} />
@@ -140,7 +161,9 @@ export default function QuestionnaireWorkspace() {
                 )}
               </>
             ))}
-          {!history && slug && !validSlug && <p role="alert">{t("adminManage.unavailable")}</p>}
+          {!history && !intake && slug && !validSlug && (
+            <p role="alert">{t("adminManage.unavailable")}</p>
+          )}
           {validSlug && (
             <div className="d-flex align-items-center justify-content-between mt-4">
               <h2 className="h4">{t("questionnaire.yourResponses")}</h2>

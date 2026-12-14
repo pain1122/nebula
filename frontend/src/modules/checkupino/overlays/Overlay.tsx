@@ -46,7 +46,7 @@ export interface OverlayProps {
   readonly onClose: () => void;
   readonly open: boolean;
   readonly title: ReactNode;
-  readonly size?: "lg";
+  readonly size?: "lg" | "xl";
 }
 
 interface OverlaySurfaceProps extends OverlayProps {
@@ -187,7 +187,7 @@ const OverlaySurface = ({
           </>
         ) : (
           <div
-            className={"modal-dialog modal-dialog-centered" + (size === "lg" ? " modal-lg" : "")}
+            className={"modal-dialog modal-dialog-centered" + (size ? ` modal-${size}` : "")}
             role="document"
           >
             <div className="modal-content">

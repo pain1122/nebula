@@ -1,10 +1,8 @@
 import { z } from "../forms";
 import { checkupinoApi } from "../query/api";
 import { clinicalRequest } from "../profiles/onboarding";
+import { recommendationAnswerFields } from "../profiles/health";
 import { parsePatientArticleCard } from "../patientArticles/api";
-import { articleRichHtml } from "../content/articleRichHtml";
-import { imageIdFromUrl } from "../content/media";
-import { recommendationImageUrl } from "../api/transport";
 
 export type ConditionNode =
   | { all: ConditionNode[] }
@@ -15,11 +13,13 @@ export type ConditionNode =
       value?: string | number | (string | number)[];
       unit?: string;
       max_age_days: number | null;
+      confirm_answers?: true;
       max_measurement_gap_days?: number;
+      fallback?: ConditionNode;
     };
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const id = z.string().regex(/^[0-7][0-9a-hjkmnp-tv-z]{25}$/);
-const person = z.object({ id, name: z.string().max(255) }).strict();
+export const MAX_ASSESSMENT_SCORE = 120 * 40 * 1_000_000;
 const localized = z.object({ en: z.string().max(2000), fa: z.string().max(2000) }).strict();
 const leaf = z
   .object({
@@ -34,7 +34,9 @@ const leaf = z
       .optional(),
     unit: z.string().max(10).optional(),
     max_age_days: z.number().int().min(0).max(3650).nullable(),
+    confirm_answers: z.literal(true).optional(),
     max_measurement_gap_days: z.number().int().min(0).max(3650).optional(),
+    fallback: z.unknown().optional(),
   })
   .strict();
 export function parseCondition(value: unknown, depth = 1, count = { value: 0 }): ConditionNode {
@@ -56,13 +58,30 @@ export function parseCondition(value: unknown, depth = 1, count = { value: 0 }):
     const nodes = children.map((child) => parseCondition(child, depth + 1, count));
     return all ? { all: nodes } : { any: nodes };
   }
-  const parsed = leaf.parse(value);
+  const { fallback, ...parsed } = leaf.parse(value);
+  if (parsed.field === "assessment_score") {
+    if (
+      parsed.operator !== "gte" ||
+      parsed.max_age_days !== null ||
+      typeof parsed.value !== "number" ||
+      Math.abs(parsed.value) > MAX_ASSESSMENT_SCORE ||
+      parsed.unit !== undefined ||
+      parsed.confirm_answers !== undefined ||
+      parsed.max_measurement_gap_days !== undefined
+    )
+      throw new Error("Invalid assessment score condition.");
+    return fallback === undefined
+      ? parsed
+      : { ...parsed, fallback: parseCondition(fallback, depth + 1, count) };
+  }
   const numeric = ["age_years", "weight_kg", "height_cm", "bmi"].includes(parsed.field);
   const coded = ["conditions", "allergies"].includes(parsed.field);
   if (
+    fallback !== undefined ||
     ![
       "age_years",
       "gender",
+      "pregnancy",
       "weight_kg",
       "height_cm",
       "bmi",
@@ -81,7 +100,12 @@ export function parseCondition(value: unknown, depth = 1, count = { value: 0 }):
           ? ["contains", "reported_none"]
           : ["eq"]
     ).includes(parsed.operator) ||
-    (parsed.max_age_days === null && !["age_years", "gender"].includes(parsed.field))
+    (parsed.confirm_answers &&
+      (parsed.max_age_days !== null ||
+        !recommendationAnswerFields.some((field) => field === parsed.field))) ||
+    (parsed.max_age_days === null &&
+      !parsed.confirm_answers &&
+      !["age_years", "gender"].includes(parsed.field))
   )
     throw new Error("Invalid condition.");
   if (numeric) {
@@ -147,11 +171,13 @@ const definition = z
 const summary = z.object({
   id,
   slug: z.string().max(160),
-  state: z.enum(["draft", "in_review", "reviewed", "rejected", "published", "retired"]),
-  working_version: z.number().int().positive(),
-  author: person,
-  staff: z.boolean(),
-  assigned: z.boolean(),
+  enabled: z.boolean(),
+  revision: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+});
+export const recommendationRuleOptions = z.object({
+  items: z.array(
+    summary.pick({ id: true, slug: true, enabled: true }).extend({ labels: localized }),
+  ),
 });
 export const ruleBoard = z.object({
   items: z.array(summary).max(12),
@@ -160,20 +186,6 @@ export const ruleBoard = z.object({
     last_page: z.number().int(),
     total: z.number().int(),
   }),
-  designation_candidates: z.array(person).max(20),
-  reviewers: z.array(person.extend({ valid_until: z.string() })).max(100),
-  grants: z
-    .array(
-      z.object({
-        id,
-        reviewer: person,
-        scope: z.literal("article"),
-        valid_until: z.string(),
-        revoked: z.boolean(),
-        revoke_revision: hash,
-      }),
-    )
-    .max(100),
   catalog: z.object({
     version: z.literal("health-2026-10-22.1"),
     terms: z
@@ -187,18 +199,12 @@ export const ruleBoard = z.object({
       )
       .max(100),
   }),
-  create_revision: hash.nullable(),
-  grant_revision: hash.nullable(),
 });
 const translation = z
   .object({ title: z.string().max(200), explanation: z.string().max(1000) })
   .strict();
 export const ruleDetail = summary.extend({
-  working: z.object({
-    id,
-    version: z.number().int().positive(),
-    content_hash: hash,
-    recorded_at: z.string(),
+  content: z.object({
     definition,
     translations: z.object({ en: translation, fa: translation }),
     population: localized,
@@ -220,82 +226,12 @@ export const ruleDetail = summary.extend({
       .max(20),
     priority: z.number().int().min(0).max(1000),
   }),
-  published_version: z.number().int().nullable(),
-  publication_eligible: z.boolean(),
-  can_publish: z.boolean(),
-  can_review: z.boolean(),
-  assigned_reviewer: person.nullable(),
-  contexts: z.record(z.string(), hash),
-  versions: z
-    .array(
-      z.object({
-        id,
-        version: z.number().int().positive(),
-        content_hash: hash,
-        recorded_at: z.string(),
-      }),
-    )
-    .max(50),
-  reviews: z
-    .array(
-      z.object({
-        id,
-        version: z.number().int(),
-        outcome: z.enum(["approved", "rejected", "withdrawn"]),
-        reviewer: person,
-        valid_until: z.string(),
-        assessment: z.string().max(2000),
-        withdrawable: z.boolean(),
-        recorded_at: z.string(),
-      }),
-    )
-    .max(50),
-  target_previews: z
-    .array(
-      z.object({
-        id,
-        version_id: id,
-        version: z.number().int().positive(),
-        thumbnail: z.object({ id, alt: localized }).nullable(),
-        languages: z
-          .array(z.enum(["en", "fa"]))
-          .min(1)
-          .max(2),
-        translations: z.record(
-          z.string(),
-          z.object({ title: z.string(), summary: z.string(), body_html: z.string() }).passthrough(),
-        ),
-        sources: z.array(
-          z.object({
-            label: z.string(),
-            url: z
-              .string()
-              .url()
-              .refine((value) => {
-                const url = new URL(value);
-                return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password;
-              }),
-          }),
-        ),
-        images: z.array(z.object({ id, language: z.enum(["en", "fa"]) })).max(62),
-      }),
-    )
-    .max(20),
 });
 export const mutationReceipt = z.object({ id, applied: z.literal(true) });
-export const syntheticPreview = z
-  .object({
-    rule_version_id: id,
-    case: z.enum(["missing", "unknown", "recent", "stale"]),
-    outcome: z.enum(["match", "no_match", "excluded", "insufficient_data"]),
-  })
-  .strict();
 export type RuleBoard = z.infer<typeof ruleBoard>;
 export type RuleDetail = z.infer<typeof ruleDetail>;
-export type RuleContent = Omit<
-  RuleDetail["working"],
-  "id" | "version" | "content_hash" | "recorded_at" | "targets"
-> & { targets: string[] };
+export type RuleContent = Omit<RuleDetail["content"], "targets"> & { targets: string[] };
+
 export async function ruleRequest<T>(
   method: "GET" | "POST" | "PUT",
   path: string,
@@ -303,21 +239,18 @@ export async function ruleRequest<T>(
   signal: AbortSignal,
   body?: unknown,
 ): Promise<T> {
-  const segment = "[0-7][0-9a-hjkmnp-tv-z]{25}";
-  const pathname = path.split("?")[0];
-  const read = new RegExp(
-    `^/api/(?:admin|doctor)/recommendation-rules(?:/${segment}(?:/preview)?)?$`,
+  const target = /^\/api\/admin\/recommendation-rules(?:\/([0-7][0-9a-hjkmnp-tv-z]{25}))?$/.exec(
+    path.split("?")[0],
   );
-  const write = new RegExp(
-    `^/api/admin/recommendation-rules(?:/${segment}|/reviewer-grants(?:/${segment}/revoke)?|/${segment}/actions)?$|^/api/doctor/recommendation-rules/${segment}/actions$`,
-  );
-  if (!(method === "GET" ? read : write).test(pathname))
+  if (!target || (method === "POST" && target[1]) || (method === "PUT" && !target[1]))
     throw new Error("Recommendation scope rejected.");
   return clinicalRequest(method, path, schema, signal, body);
 }
 export const personalSuggestions = z
   .object({
     state: z.enum(["unavailable", "insufficient_information", "no_matches", "matched"]),
+    answer_confirmation_required: z.literal(true).optional(),
+    categories: z.array(z.object({ id, label: z.string().min(1) })).optional(),
     items: z
       .array(
         z
@@ -325,60 +258,41 @@ export const personalSuggestions = z
             article: z.unknown().transform(parsePatientArticleCard),
             explanation: z.string().max(1000),
             explanation_language: z.enum(["en", "fa"]),
-            rule_version_id: id,
+            rule_id: id,
           })
           .strict(),
       )
       .max(6),
   })
   .strict();
-const endpoints = checkupinoApi.injectEndpoints({
-  endpoints: (builder) => ({
-    personalSuggestions: builder.query<
-      z.infer<typeof personalSuggestions>,
-      { language: "en" | "fa"; articleId: string }
-    >({
-      keepUnusedDataFor: 0,
-      query: ({ language, articleId }) => ({
-        method: "GET",
-        path: "/api/my/recommendations",
-        query: { language, article_id: id.parse(articleId) },
+const endpoints = checkupinoApi
+  .enhanceEndpoints({ addTagTypes: ["PersonalSuggestions"] })
+  .injectEndpoints({
+    endpoints: (builder) => ({
+      personalSuggestions: builder.query<
+        z.infer<typeof personalSuggestions>,
+        { language: "en" | "fa"; articleId?: string; categoryId?: string; includeCategories?: true }
+      >({
+        keepUnusedDataFor: 0,
+        providesTags: ["PersonalSuggestions"],
+        query: ({ language, articleId, categoryId, includeCategories }) => ({
+          method: "GET",
+          path: "/api/my/recommendations",
+          query: {
+            language,
+            source_thumbnails: "1",
+            ...(includeCategories ? { include_categories: "1" } : {}),
+            ...(articleId ? { article_id: id.parse(articleId) } : {}),
+            ...(categoryId ? { category_id: id.parse(categoryId) } : {}),
+          },
+        }),
+        transformResponse: (wire: unknown) =>
+          personalSuggestions.parse(
+            z.object({ success: z.literal(true), data: z.unknown() }).parse(wire).data,
+          ),
       }),
-      transformResponse: (wire: unknown) =>
-        personalSuggestions.parse(
-          z.object({ success: z.literal(true), data: z.unknown() }).parse(wire).data,
-        ),
     }),
-  }),
-});
+  });
 export const { usePersonalSuggestionsQuery } = endpoints;
-
-export function rulePreviewHtml(
-  preview: RuleDetail["target_previews"][number],
-  language: "en" | "fa",
-  ruleId: string,
-  version: number,
-  doctor: boolean,
-): string {
-  const images = preview.images
-    .filter((image) => image.language === language)
-    .map((image) => image.id);
-  const template = document.createElement("template");
-  template.innerHTML = articleRichHtml(
-    preview.translations[language]?.body_html ?? "",
-    images,
-    true,
-  );
-  for (const image of template.content.querySelectorAll("img")) {
-    const asset = imageIdFromUrl(image.getAttribute("src") ?? "");
-    if (!asset || !images.includes(asset)) {
-      image.remove();
-      continue;
-    }
-    image.setAttribute(
-      "src",
-      recommendationImageUrl(ruleId, version, preview.id, asset, language, doctor),
-    );
-  }
-  return template.innerHTML;
-}
+export const invalidatePersonalSuggestions = () =>
+  endpoints.util.invalidateTags(["PersonalSuggestions"]);

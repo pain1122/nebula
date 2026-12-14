@@ -327,9 +327,9 @@ function PracticeEditor({
           workplace_id: workplaceId,
           availability: availabilityFromShifts(shifts),
         };
+  const needsReason = workplaceId !== 0;
   const valid =
-    reason.trim().length > 0 &&
-    reason.trim().length <= 1000 &&
+    (!needsReason || reason.trim().length > 0) &&
     confirmed &&
     (workplaceId === 0 ||
       !workingHoursError(
@@ -362,7 +362,7 @@ function PracticeEditor({
           const saved = await savePractice(
             {
               ...payload(),
-              reason: reason.trim(),
+              ...(needsReason ? { reason: reason.trim() } : {}),
               expected_revision: fresh.revision,
               confirmed: true,
             },
@@ -533,19 +533,21 @@ function PracticeEditor({
                 <WorkingHoursEditor workplace={workplace} shifts={shifts} onChange={setShifts} />
               )
             )}
-            <div className="my-3">
-              <label className="form-label" htmlFor="practice-reason">
-                {t("adminManage.reason")}
-              </label>
-              <textarea
-                id="practice-reason"
-                className="form-control"
-                required
-                maxLength={1000}
-                value={reason}
-                onChange={(event) => setReason(event.target.value)}
-              />
-            </div>
+            {needsReason && (
+              <div className="my-3">
+                <label className="form-label" htmlFor="practice-reason">
+                  {t("adminManage.reason")}
+                </label>
+                <textarea
+                  id="practice-reason"
+                  className="form-control"
+                  required
+                  maxLength={1000}
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                />
+              </div>
+            )}
             <label className="form-check my-3">
               <input
                 type="checkbox"

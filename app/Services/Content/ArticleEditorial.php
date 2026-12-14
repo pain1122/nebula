@@ -5,6 +5,7 @@ namespace App\Services\Content;
 use App\Models\Article;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Content\Import\ArticleImport;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -46,21 +47,22 @@ final class ArticleEditorial
             && array_intersect(array_keys($input), ['source_version_id', 'source_hash']) !== [], 422);
         $rules = ['action' => 'required|in:'.self::ACTIONS, 'expected_revision' => 'required|string|regex:/\A[a-f0-9]{64}\z/',
             'expected_version' => 'required|integer|min:1|max:4294967295', 'expected_hash' => 'required|string|regex:/\A[a-f0-9]{64}\z/',
-            'reason' => ($input['action'] ?? null) === 'publish' ? 'sometimes|string|max:1000' : 'required|string|max:1000',
+            'reason' => 'nullable|string|max:1000',
             'confirmed' => ($input['action'] ?? null) === 'publish' ? 'sometimes|accepted' : 'required|accepted',
             'source_version_id' => 'required_if:action,copy_version|prohibited_unless:action,copy_version|string|ulid',
             'source_hash' => 'required_if:action,copy_version|prohibited_unless:action,copy_version|string|regex:/\A[a-f0-9]{64}\z/'];
         abort_if(array_diff(array_keys($input), array_keys($rules)) !== [], 422);
         $data = validator($input, $rules)->validate();
-        $reason = $data['reason'] ?? 'Article publication action.';
-        abort_unless(mb_check_encoding($reason, 'UTF-8') && ! preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/', $reason)
-            && preg_match('/[^\s\p{Z}\p{Cf}]/u', $reason), 422);
+        $reason = $data['reason'] ?? null;
+        abort_unless($reason === null || (mb_check_encoding($reason, 'UTF-8') && ! preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/', $reason)
+            && preg_match('/[^\s\p{Z}\p{Cf}]/u', $reason)), 422);
+        $reason = $reason === null ? null : trim($reason);
 
         return DB::transaction(function () use ($request, $id, $data, $reason, $fromComposer) {
             [$state, $actor, $row, $before, $source] = $this->locked($request, $id, $data['source_version_id'] ?? null);
             $confirmed = $request->hasSession() ? (int) $request->session()->get('auth.password_confirmed_at', 0) : 0;
             if (! $fromComposer && $data['action'] !== 'publish') {
-                abort_unless($confirmed > 0 && $confirmed + (int) config('auth.high_authority_password_timeout', 900) >= time(), 423);
+                abort_unless($confirmed > 0 && $confirmed + (int) config('auth.high_authority_password_timeout') >= time(), 423);
             }
             abort_unless(hash_equals($this->revision($state, $actor, $before, $source, $data['action']), $data['expected_revision'])
                 && (int) $data['expected_version'] === $before['working']['version'] && hash_equals($before['working']['content_hash'], $data['expected_hash']), 409);
@@ -103,7 +105,7 @@ final class ArticleEditorial
             $subject->exists = true;
             $action = ['submit' => 'submitted', 'review' => 'reviewed', 'publish' => 'published', 'archive' => 'archived', 'copy_version' => 'version_copied'][$data['action']];
             $this->audit->log($request, $actor, 'admin.article.'.$action, $subject, 'high', $this->auditSnapshot($before),
-                $this->auditSnapshot($after) + ($source === null ? [] : ['source_version_id' => $source['id']]), reason: trim($reason));
+                $this->auditSnapshot($after) + ($source === null ? [] : ['source_version_id' => $source['id']]), reason: $reason);
 
             return $after;
         });
@@ -154,6 +156,9 @@ final class ArticleEditorial
         }
         $required = ['submit' => 'draft', 'review' => 'in_review', 'publish' => 'reviewed'][$action];
         $blockers = $row->working_state === $required ? [] : ['wrong_state'];
+        if ($action === 'publish' && ArticleImport::publicationHeld((int) $row->id)) {
+            $blockers[] = ArticleImport::PUBLICATION_BLOCKER;
+        }
         if ($action === 'publish' && $row->published_version !== null && (int) $row->published_version === $current['working']['version']) {
             $blockers[] = 'already_published';
         }

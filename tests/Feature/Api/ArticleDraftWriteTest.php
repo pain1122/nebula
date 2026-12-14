@@ -7,10 +7,15 @@ use App\Models\Article;
 use App\Models\AuditEvent;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Content\ArticleBodyPolicy;
+use App\Services\Content\ArticleContent;
+use App\Services\Content\ArticleSnapshots;
+use App\Services\QuestionnaireRichTextSanitizer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Support\ArticleReadFixtures;
@@ -24,6 +29,55 @@ class ArticleDraftWriteTest extends TestCase
     use RefreshDatabase;
 
     private const BASE = '/api/admin/articles';
+
+    public function test_long_bilingual_versions_round_trip_and_remain_readable_after_write_limit_reduction(): void
+    {
+        $this->signIn();
+        $initial = $this->postJson(self::BASE, $this->body())->assertCreated()->json('data');
+        $id = $initial['id'];
+        $old = DB::table('article_versions')->first();
+        $oldFingerprint = hash('sha256', json_encode($old, JSON_THROW_ON_ERROR));
+        $atLimit = fn (string $start, string $character, string $end): string => $start
+            .str_repeat($character, ArticleBodyPolicy::MAX_UTF16_UNITS - mb_strlen($start.$end)).$end;
+        $english = $atLimit('<h2>Education</h2><p>', 'é', ' FULL-END</p>');
+        $farsi = $atLimit('<h2>آموزش</h2><p>', 'ن', ' پایان کامل</p>');
+        $translations = ['en' => ['title' => 'Education', 'summary' => 'Summary', 'body_html' => $english],
+            'fa' => ['title' => 'آموزش', 'summary' => 'خلاصه', 'body_html' => $farsi]];
+        $request = $this->body($id, ['translations' => $translations]);
+        $this->assertGreaterThan(4194304, strlen(json_encode($request, JSON_THROW_ON_ERROR)));
+        $saved = $this->putJson(self::BASE.'/'.$id, $request)->assertOk()->json('data');
+        $this->assertSame(2, $saved['working']['version']);
+        $this->assertSame($english, $saved['working']['translations']['en']['body_html']);
+        $this->assertSame($farsi, $saved['working']['translations']['fa']['body_html']);
+        $advertised = $this->context($id)['limits'];
+        $this->assertSame(ArticleBodyPolicy::MAX_UTF16_UNITS, $advertised['body_utf16_units']);
+        $this->assertSame(ArticleBodyPolicy::MAX_UTF8_BYTES, $advertised['body_utf8_bytes']);
+        $this->assertSame(ArticleBodyPolicy::MAX_JSON_BYTES, $advertised['json_bytes']);
+        $this->getJson(self::BASE.'/'.$id)->assertOk()->assertJsonPath('data.working.translations.fa.body_html', $farsi);
+        $this->assertSame($oldFingerprint, hash('sha256', json_encode(DB::table('article_versions')->find($old->id), JSON_THROW_ON_ERROR)));
+        $long = DB::table('article_versions')->orderByDesc('id')->first();
+        $this->assertGreaterThan(1000000, strlen($long->translations));
+        $reduced = new ArticleContent(new QuestionnaireRichTextSanitizer, bodies: new ArticleBodyPolicy(20000, 80000));
+        $reader = new ArticleSnapshots($reduced);
+        $this->assertSame($saved['working']['content_hash'], $reader->version($long)['content_hash']);
+        $this->assertSame($farsi, ((array) $reader->version($long)['translations'])['fa']['body_html']);
+        $this->assertSame($initial['working']['content_hash'], $reader->version($old)['content_hash']);
+        $this->expectException(ValidationException::class);
+        // The existing-media flag is not authority to bypass lower write limits.
+        $reduced->prepare(['translations' => $translations], 1, true);
+    }
+
+    public function test_exact_json_request_ceiling_and_one_over_have_no_ambiguous_write(): void
+    {
+        $this->signIn();
+        $payload = json_encode($this->body(), JSON_THROW_ON_ERROR);
+        $before = $this->fingerprint();
+        $server = ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json', 'HTTP_ORIGIN' => 'http://localhost:3000'];
+        $this->call('POST', self::BASE, [], [], [], $server, str_pad($payload, ArticleBodyPolicy::MAX_JSON_BYTES + 1, ' '))->assertUnprocessable();
+        $this->assertSame($before, $this->fingerprint());
+        $this->call('POST', self::BASE, [], [], [], $server, str_pad($payload, ArticleBodyPolicy::MAX_JSON_BYTES, ' '))->assertCreated();
+        $this->assertSame(1, DB::table('articles')->count());
+    }
 
     private function signIn(?User $actor = null): User
     {
@@ -281,7 +335,7 @@ class ArticleDraftWriteTest extends TestCase
             'unknown field' => [['author_user_id' => 1]], 'manual publication' => [['published_version' => 1]],
             'manual state' => [['working_state' => 'published']], 'bad slug' => [['slug' => 'Upper-case']],
             'bad title length' => [['translations' => ['en' => ['title' => str_repeat('ع', 201)]]]],
-            'bad body length' => [['translations' => ['en' => ['body_html' => str_repeat('a', 20001)]]]],
+            'bad body length' => [['translations' => ['en' => ['body_html' => str_repeat('a', ArticleBodyPolicy::MAX_UTF16_UNITS + 1)]]]],
             'unsupported language' => [['translations' => ['de' => ['title' => 'Title']]]],
             'nested title' => [['translations' => ['en' => ['title' => ['nested']]]]],
             'control byte' => [['translations' => ['en' => ['title' => "Title\0"]]]],

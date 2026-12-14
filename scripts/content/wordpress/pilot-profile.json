@@ -1,0 +1,31 @@
+{
+    "schema_version": 1,
+    "mapping_version": "sapiba-stabilization-2026-11-19.1",
+    "source_instance": "sapiba-profile-wordpress",
+    "source_origin": "https://profile.sapiba.ir",
+    "media_origin": "https://sapiba.ir",
+    "source_prefix": "viqmRz74I_",
+    "source_timezone": "Atlantic/Azores",
+    "language": "fa",
+    "seo_policy": "preserve_source_metadata_do_not_infer_missing_fields",
+    "pilot_ids": [
+        20295, 20634, 20743, 21162, 21220, 21323, 22204, 22832, 23799, 23839,
+        24288
+    ],
+    "publication_policy": "draft_only_no_apply",
+    "shortcode_policy": "preserve_inert_text_and_hold_publication",
+    "media_policy": "retain_reference_manifest_and_hold_publication",
+    "rule_groups": [
+        "blood_pressure",
+        "diabetes",
+        "blood_fat",
+        "addiction",
+        "alcohol",
+        "physical_activity",
+        "stress",
+        "hereditary",
+        "sex_men",
+        "sex_women",
+        "pregnancy"
+    ]
+}

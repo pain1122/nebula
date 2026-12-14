@@ -7,12 +7,20 @@ export interface AuthUser extends AuthIdentity {
   readonly email: string;
   readonly id: number;
   readonly name: string;
+  readonly phone?: string | null;
   readonly public_id: string;
   readonly roles: readonly RoleName[];
+  readonly signed_in_with_patient_link?: true;
 }
 
 export interface LoginCredentials {
   readonly email: string;
   readonly password: string;
   readonly remember?: boolean;
+}
+
+export interface PatientAccessCredentials {
+  readonly token: string;
+  readonly full_name: string;
+  readonly phone: string;
 }

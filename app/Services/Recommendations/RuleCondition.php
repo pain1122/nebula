@@ -3,6 +3,7 @@
 namespace App\Services\Recommendations;
 
 use App\Services\Health\HealthCatalog;
+use App\Services\Intake\IntakeDefinition;
 use InvalidArgumentException;
 use SensitiveParameter;
 
@@ -14,7 +15,7 @@ final readonly class RuleCondition
 
     public const LIMITS = ['weight_kg' => 100000, 'height_cm' => 30000, 'bmi' => 100000];
 
-    private function __construct(private array $value) {}
+    private function __construct(private array $value, public bool $requiresAnswerConfirmation) {}
 
     public static function fromArray(#[SensitiveParameter] array $input): self
     {
@@ -23,11 +24,12 @@ final readonly class RuleCondition
             self::fail();
         }
         $count = 0;
-        $include = self::node($input['include'], 1, $count);
-        $exclude = ($input['exclude'] ?? null) === null ? null : self::node($input['exclude'], 1, $count);
+        $requiresAnswerConfirmation = false;
+        $include = self::node($input['include'], 1, $count, $requiresAnswerConfirmation);
+        $exclude = ($input['exclude'] ?? null) === null ? null : self::node($input['exclude'], 1, $count, $requiresAnswerConfirmation);
 
         return new self(['schema_version' => 1, 'health_catalog_version' => HealthCatalog::VERSION,
-            'include' => $include, 'exclude' => $exclude]);
+            'include' => $include, 'exclude' => $exclude], $requiresAnswerConfirmation);
     }
 
     public function definition(): array
@@ -58,7 +60,7 @@ final readonly class RuleCondition
         return array_column(array_filter(HealthCatalog::terms(), fn ($term) => $term['kind'] === $kind && $term['active']), 'id');
     }
 
-    private static function node(#[SensitiveParameter] mixed $input, int $depth, int &$count): array
+    private static function node(#[SensitiveParameter] mixed $input, int $depth, int &$count, bool &$requiresAnswerConfirmation): array
     {
         if (! is_array($input) || array_is_list($input) || $depth > 4 || ++$count > 64) {
             self::fail();
@@ -72,14 +74,29 @@ final readonly class RuleCondition
             }
             $result = [];
             foreach ($children as $child) {
-                $result[] = self::node($child, $depth + 1, $count);
+                $result[] = self::node($child, $depth + 1, $count, $requiresAnswerConfirmation);
             }
 
             return [$group => $result];
         }
         $field = $input['field'] ?? null;
         $operator = $input['operator'] ?? null;
-        if (! is_string($field) || ! in_array($field, ['age_years', 'gender', 'conditions', 'allergies', ...array_keys(self::LIMITS), ...HealthCatalog::LIFESTYLE], true)
+        if ($field === 'assessment_score') {
+            self::keys($input, ['field', 'operator', 'value', 'max_age_days'], ['fallback']);
+            $value = $input['value'];
+            if ($operator !== 'gte' || $input['max_age_days'] !== null || ! is_int($value)
+                || abs($value) > IntakeDefinition::MAX_RULE_SCORE) {
+                self::fail();
+            }
+
+            $score = ['field' => $field, 'operator' => $operator, 'value' => $value, 'max_age_days' => null];
+            if (array_key_exists('fallback', $input)) {
+                $score['fallback'] = self::node($input['fallback'], $depth + 1, $count, $requiresAnswerConfirmation);
+            }
+
+            return $score;
+        }
+        if (! is_string($field) || ! in_array($field, ['age_years', 'gender', 'pregnancy', 'conditions', 'allergies', ...array_keys(self::LIMITS), ...HealthCatalog::LIFESTYLE], true)
             || ! is_string($operator)) {
             self::fail();
         }
@@ -90,6 +107,13 @@ final readonly class RuleCondition
             self::fail();
         }
         $required = ['field', 'operator', 'max_age_days'];
+        $confirmAnswers = array_key_exists('confirm_answers', $input);
+        if ($confirmAnswers) {
+            $required[] = 'confirm_answers';
+            if ($input['confirm_answers'] !== true || ! in_array($field, HealthCatalog::RECOMMENDATION_ANSWER_FIELDS, true)) {
+                self::fail();
+            }
+        }
         if ($operator !== 'reported_none') {
             $required[] = 'value';
         }
@@ -101,7 +125,8 @@ final readonly class RuleCondition
         }
         self::keys($input, $required);
         $maximumAge = $input['max_age_days'];
-        if (! ($maximumAge === null && in_array($field, ['age_years', 'gender'], true)) && ! self::days($maximumAge)) {
+        $ageOptional = $confirmAnswers || in_array($field, ['age_years', 'gender'], true);
+        if (($confirmAnswers && $maximumAge !== null) || ($maximumAge === null ? ! $ageOptional : ! self::days($maximumAge))) {
             self::fail();
         }
         $result = ['field' => $field, 'operator' => $operator];
@@ -141,6 +166,10 @@ final readonly class RuleCondition
             $result['unit'] = $unit;
         }
         $result['max_age_days'] = $maximumAge;
+        if ($confirmAnswers) {
+            $result['confirm_answers'] = true;
+            $requiresAnswerConfirmation = true;
+        }
         if ($field === 'bmi') {
             if (! self::days($input['max_measurement_gap_days'])) {
                 self::fail();

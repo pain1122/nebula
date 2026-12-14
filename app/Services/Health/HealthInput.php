@@ -4,6 +4,7 @@ namespace App\Services\Health;
 
 use DateTimeImmutable;
 use Illuminate\Validation\ValidationException;
+use SensitiveParameter;
 
 /** Canonical, bounded data; never accepts free text, derived results or client provenance. */
 final class HealthInput
@@ -42,7 +43,7 @@ final class HealthInput
 
     public static function facts(array $changes): array
     {
-        self::keys($changes, ['birth_date', 'gender', 'conditions', 'allergies', ...HealthCatalog::LIFESTYLE]);
+        self::keys($changes, ['birth_date', 'gender', 'pregnancy', 'conditions', 'allergies', ...HealthCatalog::LIFESTYLE]);
         foreach ($changes as $code => &$value) {
             if ($value === null) {
                 continue;
@@ -92,13 +93,8 @@ final class HealthInput
                 self::fail();
             }
             self::keys($value, ['value', 'measured_on', 'correction_of']);
-            $quantity = $value['value'] ?? null;
-            if (! is_string($quantity) || ! preg_match('/\A([0-9]{1,4})(?:\.([0-9]{1,2}))?\z/', self::digits($quantity), $parts)) {
-                self::fail();
-            }
-            $hundredths = ((int) $parts[1]) * 100 + (int) str_pad($parts[2] ?? '', 2, '0');
-            // Broad technical representation bounds, not clinical eligibility thresholds.
-            if ($hundredths < 1 || $hundredths > ($metric === 'weight' ? 100000 : 30000)) {
+            $hundredths = self::measurementHundredths($metric, $value['value'] ?? null);
+            if ($hundredths === null) {
                 self::fail();
             }
             $correction = $value['correction_of'] ?? null;
@@ -110,5 +106,17 @@ final class HealthInput
         unset($value);
 
         return $input;
+    }
+
+    public static function measurementHundredths(string $metric, #[SensitiveParameter] mixed $quantity): ?int
+    {
+        if (! is_string($quantity) || ! preg_match('/\A([0-9]{1,4})(?:\.([0-9]{1,2}))?\z/', self::digits($quantity), $parts)) {
+            return null;
+        }
+
+        $hundredths = ((int) $parts[1]) * 100 + (int) str_pad($parts[2] ?? '', 2, '0');
+
+        // Technical representation bounds for kg and cm.
+        return $hundredths >= 1 && $hundredths <= ($metric === 'weight' ? 100000 : 30000) ? $hundredths : null;
     }
 }

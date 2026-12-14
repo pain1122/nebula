@@ -102,7 +102,7 @@ class AdminUserStepUpTest extends TestCase
     {
         $admin = $this->adminUser();
 
-        $this
+        $response = $this
             ->actingAsStatefulAdmin($admin)
             ->withSession([])
             ->postJson('/api/auth/confirm-password', [
@@ -111,6 +111,11 @@ class AdminUserStepUpTest extends TestCase
             ->assertOk()
             ->assertJsonPath('message', 'Password confirmed.')
             ->assertSessionHas('auth.password_confirmed_at');
+
+        $this->assertSame(
+            43_200,
+            strtotime($response->json('data.expires_at')) - strtotime($response->json('data.confirmed_at')),
+        );
     }
 
     public function test_admin_user_create_accepts_recent_password_confirmation(): void
@@ -119,7 +124,7 @@ class AdminUserStepUpTest extends TestCase
 
         $this
             ->actingAsStatefulAdmin($admin)
-            ->withSession(['auth.password_confirmed_at' => time()])
+            ->withSession(['auth.password_confirmed_at' => time() - 39_600])
             ->postJson('/api/admin/users', $this->adminUserPayload([
                 'email' => 'confirmed-step-up@example.test',
                 'password' => 'maple harbor velvet sunrise',
@@ -134,13 +139,11 @@ class AdminUserStepUpTest extends TestCase
 
     public function test_expired_password_confirmation_is_rejected(): void
     {
-        config(['auth.high_authority_password_timeout' => 900]);
-
         $admin = $this->adminUser();
 
         $this
             ->actingAsStatefulAdmin($admin)
-            ->withSession(['auth.password_confirmed_at' => time() - 901])
+            ->withSession(['auth.password_confirmed_at' => time() - 43_201])
             ->postJson('/api/admin/users', $this->adminUserPayload([
                 'email' => 'expired-step-up@example.test',
             ]))

@@ -2,7 +2,6 @@
 
 namespace App\Services\Content;
 
-use App\Services\QuestionnaireRichTextSanitizer;
 use DOMDocument;
 use InvalidArgumentException;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
@@ -13,21 +12,27 @@ final class ArticleRichText
 {
     public function sanitize(string $html, array $ids): string
     {
+        ArticleBodyPolicy::readable($html);
+        $config = new HtmlSanitizerConfig;
+        foreach (['p', 'br', 'strong', 'em', 'b', 'i', 'u', 'ul', 'ol', 'li', 'blockquote', 'h2', 'h3', 'h4'] as $tag) {
+            $config = $config->allowElement($tag);
+        }
+        $config = $config->allowElement('a', ['href', 'title'])->allowLinkSchemes(['http', 'https', 'mailto', 'tel'])
+            ->allowRelativeLinks(false)->withMaxInputLength(ArticleBodyPolicy::MAX_UTF8_BYTES);
         if ($ids === []) {
             if (preg_match('~<img\b[^>]*\bsrc\s*=\s*["\']/api/admin/article-media/~i', $html)) {
                 throw new InvalidArgumentException('Unowned article media.');
             }
 
-            return (new QuestionnaireRichTextSanitizer)->sanitize($html) ?? '';
+            $safe = trim((new HtmlSanitizer($config))->sanitize($html));
+            ArticleBodyPolicy::readable($safe);
+
+            return $safe;
         }
-        $config = new HtmlSanitizerConfig;
-        foreach (['p', 'br', 'strong', 'em', 'b', 'i', 'u', 'ul', 'ol', 'li', 'blockquote', 'h2', 'h3', 'h4', 'figcaption'] as $tag) {
-            $config = $config->allowElement($tag);
-        }
-        $sanitizer = new HtmlSanitizer($config->allowElement('a', ['href', 'title'])->allowLinkSchemes(['http', 'https', 'mailto', 'tel'])
-            ->allowRelativeLinks(false)->allowElement('figure', ['class'])->allowElement('img', ['src', 'alt'])
-            ->allowRelativeMedias()->allowMediaSchemes(['http', 'https'])->withMaxInputLength(100000));
+        $sanitizer = new HtmlSanitizer($config->allowElement('figcaption')->allowElement('figure', ['class'])->allowElement('img', ['src', 'alt'])
+            ->allowRelativeMedias()->allowMediaSchemes(['http', 'https']));
         $safe = $sanitizer->sanitize($html);
+        ArticleBodyPolicy::readable($safe);
         $document = new DOMDocument('1.0', 'UTF-8');
         $document->loadHTML('<?xml encoding="UTF-8"><div>'.$safe.'</div>', LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
         $root = $document->getElementsByTagName('div')->item(0);
@@ -58,6 +63,8 @@ final class ArticleRichText
         if ($used !== $ids) {
             throw new InvalidArgumentException('Article media manifest mismatch.');
         }
+
+        ArticleBodyPolicy::readable($result);
 
         return trim($result);
     }

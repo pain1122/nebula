@@ -32,45 +32,9 @@ final class RecommendationController extends ApiController
         return $this->safe(fn () => $service->save($request, $ruleId));
     }
 
-    public function action(Request $request, RecommendationAdministration $service, string $ruleId)
-    {
-        return $this->safe(fn () => $service->act($request, $ruleId));
-    }
-
-    public function grant(Request $request, RecommendationAdministration $service)
-    {
-        return $this->safe(fn () => $service->designate($request));
-    }
-
-    public function revoke(Request $request, RecommendationAdministration $service, string $grantId)
-    {
-        return $this->safe(fn () => $service->designate($request, $grantId));
-    }
-
     public function patient(Request $request, PatientRecommendationService $service)
     {
         return $this->safe(fn () => $service->read($request));
-    }
-
-    public function preview(Request $request, RecommendationAdministration $service, string $ruleId)
-    {
-        return $this->safe(fn () => $service->preview($request, $ruleId));
-    }
-
-    public function media(Request $request, RecommendationAdministration $service, string $ruleId, string $assetId)
-    {
-        return $this->safe(function () use ($request, $service, $ruleId, $assetId) {
-            $result = $service->media($request, $ruleId, $assetId);
-
-            return response()->stream(function () use ($result): void {
-                try {
-                    fpassthru($result['stream']);
-                } finally {
-                    fclose($result['stream']);
-                }
-            }, 200, ['Content-Type' => $result['mime'], 'Content-Length' => (string) $result['bytes'], 'X-Content-Type-Options' => 'nosniff',
-                'Content-Security-Policy' => "default-src 'none'; sandbox", 'Content-Disposition' => 'inline']);
-        });
     }
 
     private function safe(callable $operation)

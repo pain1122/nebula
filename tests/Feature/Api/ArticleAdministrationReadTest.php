@@ -78,6 +78,53 @@ class ArticleAdministrationReadTest extends TestCase
         $this->getJson('/api/admin/articles')->assertStatus(503)->assertJsonPath('data', null);
     }
 
+    public function test_restored_cover_is_read_only_and_shared_by_the_list_detail_and_editor(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $article = $this->articleFixture($admin);
+        $sources = json_decode(file_get_contents(base_path('app/Services/Content/Import/sapiba-article-presentation.json')), true, flags: JSON_THROW_ON_ERROR);
+        $id = array_key_first(array_filter($sources, fn (array $source) => isset($source['thumbnail'])));
+        DB::table('articles')->where('id', $article->id)->update(['public_id' => $id]);
+        $asset = strtolower((string) Str::ulid());
+        $bytes = "\xff\xd8\xff\xd9";
+        $directory = storage_path('app/private/sapiba-thumbnails');
+        mkdir($directory, 0700, true);
+        file_put_contents($directory.'/'.$asset.'.jpg', $bytes);
+        file_put_contents($directory.'/index.json', json_encode(['schema_version' => 1, 'files' => [$id => [
+            'id' => $asset, 'source_id' => $sources[$id]['source'], 'sha256' => hash('sha256', $bytes),
+            'bytes' => strlen($bytes), 'width' => 1, 'height' => 1,
+        ]]], JSON_THROW_ON_ERROR));
+
+        try {
+            $base = '/api/admin/articles/'.$id;
+            $cover = $base.'/source-thumbnail/'.$asset;
+            config(['article_content.enabled' => true]);
+            $this->getJson($cover)->assertUnauthorized();
+            $this->actingAs(User::factory()->patient()->create())->getJson($cover)->assertForbidden();
+            $this->enable($admin);
+            $revision = $this->getJson($base.'/write-context')->assertOk()
+                ->assertJsonPath('data.current.sapiba_imported', true)
+                ->assertJsonMissingPath('data.current.source_thumbnail_id')->json('data.revision');
+            $this->getJson($cover)->assertNotFound();
+
+            config(['article_content.sapiba_local_thumbnails_enabled' => true]);
+            $this->getJson('/api/admin/articles')->assertOk()->assertJsonPath('data.0.source_thumbnail_id', $asset);
+            $this->getJson($base)->assertOk()->assertJsonPath('data.source_thumbnail_id', $asset)
+                ->assertJsonPath('data.sapiba_imported', true);
+            $this->getJson($base.'/write-context')->assertOk()->assertJsonPath('data.current.source_thumbnail_id', $asset)
+                ->assertJsonPath('data.revision', $revision);
+            $response = $this->get($cover)->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+            $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+            $this->assertSame($bytes, $response->streamedContent());
+            $this->getJson($base.'/source-thumbnail/'.strtolower((string) Str::ulid()))->assertNotFound();
+            $this->getJson($cover.'?unexpected=1')->assertUnprocessable();
+        } finally {
+            unlink($directory.'/'.$asset.'.jpg');
+            unlink($directory.'/index.json');
+            rmdir($directory);
+        }
+    }
+
     public function test_cached_admin_identity_cannot_survive_role_revocation_or_suspension(): void
     {
         $admin = $this->enable();

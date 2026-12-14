@@ -182,6 +182,7 @@ export default function SubmissionDetail() {
               onClick={() =>
                 setTarget({
                   title: t("adminManage.archive"),
+                  reasonRequired: true,
                   method: "DELETE",
                   path: `/api/admin/questionnaire-submissions/by-public-id/${submissionId}`,
                   body: {},

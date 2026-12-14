@@ -7,17 +7,27 @@ use App\Http\Requests\Admin\UpsertQuestionnaireRequest;
 use App\Http\Resources\AdminQuestionnaireResource;
 use App\Models\Questionnaire;
 use App\Services\AuditLogger;
+use App\Services\Intake\IntakeDefinition;
 use App\Services\QuestionnaireRichTextSanitizer;
 use App\Support\AdminPanelFilters;
 use App\Support\QuerySorting;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class QuestionnaireController extends ApiController
 {
     public function __construct(private readonly QuestionnaireRichTextSanitizer $richTextSanitizer) {}
+
+    public function intakeTemplate(Request $request)
+    {
+        Gate::forUser($request->user())->authorize('create', Questionnaire::class);
+
+        return $this->successResponse(data: IntakeDefinition::erfanTemplate());
+    }
 
     public function index(Request $request)
     {
@@ -92,7 +102,8 @@ class QuestionnaireController extends ApiController
     {
         Gate::authorize('create', Questionnaire::class);
         $data = $request->validated();
-        $reason = trim($data['reason']);
+        $this->validateScoringRules($request, $data['intake_definition']['recommendation_scoring'] ?? []);
+        $reason = $data['reason'] ?? null;
         unset($data['reason']);
 
         $questionnaire = DB::transaction(function () use ($data, $reason, $request, $auditLogger) {
@@ -102,6 +113,7 @@ class QuestionnaireController extends ApiController
                 'status' => $data['status'] ?? 'draft',
                 'cover_image_url' => $data['cover_image_url'] ?? null,
                 'content_html' => $this->richTextSanitizer->sanitize($data['content_html'] ?? null),
+                'intake_definition' => $data['intake_definition'] ?? null,
                 'author_user_id' => request()->user()?->id,
                 'published_at' => ($data['status'] ?? 'draft') === 'published' ? now() : null,
             ]);
@@ -133,7 +145,7 @@ class QuestionnaireController extends ApiController
     {
         Gate::authorize('update', $questionnaire);
         $data = $request->validated();
-        $reason = trim($data['reason']);
+        $reason = $data['reason'] ?? null;
         unset($data['reason']);
 
         $questionnaire = DB::transaction(function () use ($questionnaire, $data, $reason, $request, $auditLogger) {
@@ -141,6 +153,11 @@ class QuestionnaireController extends ApiController
             if (isset($data['expected_version'])) {
                 abort_unless($lockedQuestionnaire->version === $data['expected_version'], 409, 'Questionnaire changed; refresh before saving.');
             }
+            abort_unless(($lockedQuestionnaire->intake_definition !== null) === isset($data['intake_definition']), 422, 'Questionnaire type cannot change.');
+            $this->validateScoringRules(
+                $request, $data['intake_definition']['recommendation_scoring'] ?? [],
+                $lockedQuestionnaire->intake_definition['recommendation_scoring'] ?? [],
+            );
             $before = $this->auditSnapshot($lockedQuestionnaire);
             $lockedQuestionnaire->update([
                 'title' => $data['title'],
@@ -148,6 +165,7 @@ class QuestionnaireController extends ApiController
                 'status' => $data['status'] ?? $lockedQuestionnaire->status,
                 'cover_image_url' => $data['cover_image_url'] ?? null,
                 'content_html' => $this->richTextSanitizer->sanitize($data['content_html'] ?? null),
+                'intake_definition' => $data['intake_definition'] ?? null,
                 'version' => $lockedQuestionnaire->version + 1,
                 'published_at' => ($data['status'] ?? $lockedQuestionnaire->status->value) === 'published'
                     ? ($lockedQuestionnaire->published_at ?? now())
@@ -215,8 +233,28 @@ class QuestionnaireController extends ApiController
         ];
     }
 
+    private function validateScoringRules(Request $request, array $scoring, array $previous = []): void
+    {
+        if ($scoring == $previous) {
+            return;
+        }
+        abort_unless($request->user()->isRootAdmin(), 403);
+        $overrides = array_map('array_values', array_column($scoring, 'answer_rules'));
+        $ids = array_unique(array_merge(array_column($scoring, 'rule_id'), ...$overrides));
+        if ($ids !== [] && (! Schema::hasTable('recommendation_rules')
+            || DB::table('recommendation_rules')->whereIn('public_id', $ids)->count() !== count($ids))) {
+            throw ValidationException::withMessages([
+                'intake_definition.recommendation_scoring' => 'Choose an existing recommendation rule.',
+            ]);
+        }
+    }
+
     private function syncNested(Questionnaire $q, array $data): void
     {
+        if ($q->intake_definition !== null) {
+            return;
+        }
+
         // پاک‌سازی کامل و درج مجدد (MVP ساده و بدون دردسر)
         // بعداً اگر لازم شد می‌کنیم diff-based برای حفظ ID ها.
         $q->questions()->delete();

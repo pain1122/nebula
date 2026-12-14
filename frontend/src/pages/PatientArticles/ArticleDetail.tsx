@@ -1,99 +1,45 @@
-import { useEffect } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { useEffect, useMemo } from "react";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { Container } from "reactstrap";
 import { useTranslation } from "react-i18next";
 import BreadCrumb from "../../Components/Common/BreadCrumb";
+import { ArticleContents } from "../../modules/checkupino/content/ArticleContents";
 import {
-  patientArticleHtml,
-  patientImageUrl,
+  patientArticleContents,
+  patientArticleArchive,
   usePatientArticleQuery,
-  usePatientArticlesQuery,
   type PatientArticleDetail,
 } from "../../modules/checkupino/patientArticles/api";
 import { ArticleCover, ArticleStatus, PatientArticleAccess } from "./index";
-import PersonalSuggestions from "./PersonalSuggestions";
+import ArticleReadingSliders from "./ArticleReadingSliders";
+import BookmarkButton from "./BookmarkButton";
 
-function RecommendedReading({
-  article,
-  language,
-}: {
-  readonly article: PatientArticleDetail;
-  readonly language: "en" | "fa";
-}) {
+export function ArticleBody({ article }: { readonly article: PatientArticleDetail }) {
   const { t } = useTranslation();
-  const tag = article.tags[0]?.id,
-    category = article.categories[0]?.id;
-  const related = usePatientArticlesQuery(
-    {
-      language,
-      page: 1,
-      per_page: 4,
-      ...(tag ? { tag_id: tag } : category ? { category_id: category } : {}),
-    },
-    { refetchOnMountOrArgChange: true },
-  );
-  const matches = related.currentData?.items.filter((item) => item.id !== article.id) ?? [];
-  const needsFallback = Boolean(
-    (tag || category) &&
-    related.currentData &&
-    !related.isFetching &&
-    !related.isError &&
-    matches.length === 0,
-  );
-  const general = usePatientArticlesQuery(
-    { language, page: 1, per_page: 4 },
-    {
-      skip: !needsFallback,
-      refetchOnMountOrArgChange: true,
-    },
-  );
-  const result = needsFallback ? general : related;
-  const items = (
-    needsFallback
-      ? (general.currentData?.items.filter((item) => item.id !== article.id) ?? [])
-      : matches
-  ).slice(0, 3);
+  const { hash, pathname } = useLocation();
+  const { headings, html } = useMemo(() => patientArticleContents(article), [article]);
+  const direction = article.content_language === "fa" ? "rtl" : "ltr";
+  useEffect(() => {
+    if (!hash && document.scrollingElement) document.scrollingElement.scrollTop = 0;
+  }, [hash, pathname]);
+  useEffect(() => {
+    const target = headings.find(({ id }) => `#${id}` === hash);
+    if (target) document.getElementById(target.id)?.scrollIntoView?.();
+  }, [headings, hash]);
   return (
-    <section className="mt-4" aria-label={t("patientArticles.recommended")}>
-      <h6>{t("patientArticles.recommended")}</h6>
-      <p className="small text-muted">{t("patientArticles.recommendedHint")}</p>
-      <ArticleStatus loading={result.isFetching} error={result.isError} retry={result.refetch} />
-      {!result.isFetching &&
-        !result.isError &&
-        (items.length ? (
-          <ul className="list-unstyled">
-            {items.map((item) => (
-              <li
-                key={item.id}
-                className="mb-3 patient-article-recommendation"
-                lang={item.content_language}
-                dir={item.content_language === "fa" ? "rtl" : "ltr"}
-              >
-                <Link className="d-flex align-items-start gap-2" to={`/my/articles/${item.id}`}>
-                  {item.thumbnail && (
-                    <img
-                      loading="lazy"
-                      alt=""
-                      src={patientImageUrl(
-                        item.thumbnail.content_path,
-                        item.id,
-                        item.version_id,
-                        item.content_language,
-                      )}
-                      onError={(event) => {
-                        event.currentTarget.hidden = true;
-                      }}
-                    />
-                  )}
-                  <span>{item.title}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="small text-muted">{t("patientArticles.noRecommendations")}</p>
-        ))}
-    </section>
+    <>
+      <ArticleContents headings={headings} language={article.content_language} />
+      <div
+        className="patient-article-body article-contents-body"
+        lang={article.content_language}
+        dir={direction}
+        onErrorCapture={(event) => {
+          if (event.target instanceof HTMLImageElement)
+            event.target.replaceWith(document.createTextNode(t("patientArticles.noImage")));
+        }}
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
+    </>
   );
 }
 
@@ -102,9 +48,12 @@ function Detail() {
   const [parameters] = useSearchParams();
   const { t, i18n } = useTranslation();
   const language = i18n.resolvedLanguage === "fa" ? "fa" : "en";
-  const valid = /^[0-7][0-9a-hjkmnp-tv-z]{25}$/.test(articleId);
+  const publicId = /^[0-7][0-9a-hjkmnp-tv-z]{25}$/;
+  const valid = publicId.test(articleId);
+  const category = parameters.get("category_id") ?? "";
+  const categoryId = publicId.test(category) ? category : undefined;
   const result = usePatientArticleQuery(
-    { id: articleId, language },
+    { id: articleId, language, categoryId },
     { skip: !valid, refetchOnMountOrArgChange: true },
   );
   const article = result.currentData;
@@ -112,10 +61,13 @@ function Detail() {
     document.title = article?.title ?? t("patientArticles.title");
   }, [article?.title, t]);
   const back = `/my/articles${parameters.size ? `?${parameters}` : ""}`;
+  const relatedCategory = article?.related?.category_id;
+  const readingContext =
+    relatedCategory && relatedCategory !== categoryId
+      ? new URLSearchParams({ category_id: relatedCategory })
+      : parameters;
   const filter = (kind: "category" | "tag", id: string) => {
-    const query = new URLSearchParams();
-    query.set(`${kind}_id`, id);
-    return `/my/articles?${query}`;
+    return patientArticleArchive(kind === "category" ? { category_id: id } : { tag_id: id });
   };
   return (
     <div className="page-content patient-articles">
@@ -134,42 +86,47 @@ function Detail() {
           />
         )}
         {valid && !result.isFetching && !result.isError && article && (
-          <div className="row justify-content-center">
-            <div className="col-xxl-10">
-              <article className="card">
-                <div className="card-body">
-                  <header
-                    className="text-center mb-4"
-                    lang={article.content_language}
-                    dir={article.content_language === "fa" ? "rtl" : "ltr"}
-                  >
-                    <p className="text-success text-uppercase mb-2">
-                      {article.categories.map((term) => term.label).join(" · ")}
-                    </p>
-                    <h4 className="mb-2">{article.title}</h4>
-                    {article.summary && <p className="text-muted mb-4">{article.summary}</p>}
-                    <div className="d-flex align-items-center justify-content-center flex-wrap gap-2">
-                      {article.tags.map((term) => (
-                        <Link
-                          to={filter("tag", term.id)}
-                          key={term.id}
-                          className="badge bg-primary-subtle text-primary"
-                        >
-                          {term.label}
-                        </Link>
-                      ))}
+          <>
+            <div className="row justify-content-center">
+              <div className="col-xxl-10">
+                <article className="card">
+                  <div className="card-body">
+                    <div className="d-flex justify-content-end mb-3">
+                      <BookmarkButton articleId={article.id} />
                     </div>
-                    {article.fallback_used && (
-                      <p className="small text-muted mt-2">
-                        {t("patientArticles.fallback", {
-                          language: t(`patientArticles.language.${article.content_language}`),
-                        })}
+                    <header
+                      className="text-center mb-4"
+                      lang={article.content_language}
+                      dir={article.content_language === "fa" ? "rtl" : "ltr"}
+                    >
+                      <p className="text-success text-uppercase mb-2">
+                        {article.categories.map((term) => term.label).join(" · ")}
                       </p>
-                    )}
-                  </header>
-                  <ArticleCover article={article} detail />
-                  <div className="row mt-4">
-                    <aside className="col-lg-3">
+                      <h4 className="mb-2">{article.title}</h4>
+                      {article.summary && <p className="text-muted mb-4">{article.summary}</p>}
+                      <div className="d-flex align-items-center justify-content-center flex-wrap gap-2">
+                        {article.tags.map((term) => (
+                          <Link
+                            to={filter("tag", term.id)}
+                            key={term.id}
+                            className="badge bg-primary-subtle text-primary"
+                          >
+                            {term.label}
+                          </Link>
+                        ))}
+                      </div>
+                      {article.fallback_used && (
+                        <p className="small text-muted mt-2">
+                          {t("patientArticles.fallback", {
+                            language: t(`patientArticles.language.${article.content_language}`),
+                          })}
+                        </p>
+                      )}
+                    </header>
+                    <div className="d-flex justify-content-center mb-4">
+                      <ArticleCover article={article} detail />
+                    </div>
+                    <aside className="mb-4">
                       <h6 className="pb-1">{t("patientArticles.author")}</h6>
                       <div className="d-flex gap-2 mb-3">
                         <div
@@ -184,12 +141,6 @@ function Detail() {
                           </h5>
                         </div>
                       </div>
-                      <PersonalSuggestions articleId={article.id} language={language} />
-                      <RecommendedReading
-                        key={`${article.version_id}-${language}`}
-                        article={article}
-                        language={language}
-                      />
                       {article.categories.length > 0 && (
                         <section className="mt-4">
                           <h6>{t("patientArticles.category")}</h6>
@@ -233,27 +184,19 @@ function Detail() {
                         </section>
                       )}
                     </aside>
-                    <div className="col-lg-9">
-                      <div
-                        className="patient-article-body"
-                        lang={article.content_language}
-                        dir={article.content_language === "fa" ? "rtl" : "ltr"}
-                        onErrorCapture={(event) => {
-                          if (event.target instanceof HTMLImageElement)
-                            event.target.replaceWith(
-                              document.createTextNode(t("patientArticles.noImage")),
-                            );
-                        }}
-                        dangerouslySetInnerHTML={{
-                          __html: patientArticleHtml(article.body_html, article),
-                        }}
-                      />
-                    </div>
+                    <ArticleBody article={article} />
                   </div>
-                </div>
-              </article>
+                </article>
+              </div>
             </div>
-          </div>
+            <ArticleReadingSliders
+              article={article}
+              language={language}
+              articlePath={(id) =>
+                `/my/articles/${id}${readingContext.size ? `?${readingContext}` : ""}`
+              }
+            />
+          </>
         )}
       </Container>
     </div>

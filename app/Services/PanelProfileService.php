@@ -137,9 +137,9 @@ class PanelProfileService
             if (! hash_equals($this->revision($lockedSubject), $data['expected_revision'])) {
                 abort(409, 'The profile changed. Refresh before editing.');
             }
-            $reason = trim($data['reason']);
-            if ($reason === '' || trim($data['first_name']) === '' || trim($data['last_name']) === '') {
-                throw ValidationException::withMessages(['profile' => 'Display names and a reason are required.']);
+            $reason = $data['reason'] ?? null;
+            if (trim($data['first_name']) === '' || trim($data['last_name']) === '') {
+                throw ValidationException::withMessages(['profile' => 'Display names are required.']);
             }
             $before = $lockedSubject->only(['first_name', 'last_name']);
             $lockedSubject->first_name = trim($data['first_name']);

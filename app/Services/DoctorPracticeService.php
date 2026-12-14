@@ -61,10 +61,9 @@ final class DoctorPracticeService
         $actor = $this->actor($request->user());
         $fields = ['mode', 'expected_revision', 'confirmed', 'reason', 'specialty_ids', 'primary_specialty_id', 'experience_years', 'fee', 'bio', 'workplace_id', 'availability'];
         abort_if(array_diff(array_keys($request->all()), $fields), 422, 'Unsupported practice fields.');
-        $request->merge(['reason' => trim((string) $request->input('reason', ''))]);
         $data = $request->validate([
             'mode' => ['required', Rule::in(['professional', 'weekly'])],
-            'expected_revision' => ['required', 'string', 'regex:/^[a-f0-9]{64}$/'], 'confirmed' => ['required', 'accepted'], 'reason' => ['required', 'string', 'max:1000'],
+            'expected_revision' => ['required', 'string', 'regex:/^[a-f0-9]{64}$/'], 'confirmed' => ['required', 'accepted'], 'reason' => ['required_if:mode,weekly', 'nullable', 'string', 'max:1000'],
             'specialty_ids' => ['required_if:mode,professional', 'array', 'min:1', 'max:10'], 'specialty_ids.*' => ['integer', 'distinct', 'min:1'],
             'primary_specialty_id' => ['required_if:mode,professional', 'integer', 'min:1'],
             'experience_years' => ['required_if:mode,professional', 'integer', 'between:0,80'], 'fee' => ['required_if:mode,professional', 'integer', 'between:0,2147483647'],
@@ -107,7 +106,7 @@ final class DoctorPracticeService
             $after = $this->capture($locked);
             abort_if($before['professional'] === $after['professional'] && $before['workplaces'] === $after['workplaces'], 422, 'No practice changes.');
             app(AuditLogger::class)->log(request: $request, actor: $locked, action: 'doctor.practice.updated', subject: $profile, riskLevel: 'high',
-                before: ['revision' => $before['revision'], 'mode' => $data['mode']], after: ['revision' => $after['revision'], 'mode' => $data['mode']], reason: $data['reason']);
+                before: ['revision' => $before['revision'], 'mode' => $data['mode']], after: ['revision' => $after['revision'], 'mode' => $data['mode']], reason: $data['reason'] ?? null);
 
             return $this->capture($locked);
         }, 3);

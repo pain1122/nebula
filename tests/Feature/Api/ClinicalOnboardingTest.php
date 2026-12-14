@@ -11,10 +11,12 @@ use App\Models\Specialty;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\DoctorScheduleService;
+use App\Services\PatientAccessLinks;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -50,7 +52,7 @@ class ClinicalOnboardingTest extends TestCase
         $this->signIn(User::factory()->admin()->create());
         $revision = $this->getJson('/api/admin/hospitals/create-context')->assertOk()->json('data.revision');
         $data = ['name' => 'Synthetic clinic', 'slug' => 'synthetic-clinic', 'timezone' => 'Asia/Tehran', 'is_active' => true,
-            'expected_revision' => $revision, 'confirmed' => true, 'reason' => 'Synthetic directory entry'];
+            'expected_revision' => $revision, 'confirmed' => true];
         $this->postJson('/api/admin/hospitals', [...$data, 'price' => 100])->assertUnprocessable();
         $this->postJson('/api/admin/hospitals', [...$data, 'confirmed' => false])->assertUnprocessable();
         $created = $this->postJson('/api/admin/hospitals', $data)->assertOk()->json('data.hospital');
@@ -73,6 +75,8 @@ class ClinicalOnboardingTest extends TestCase
             'specialty_id' => $specialty->id, 'experience_years' => 7, 'fee' => 450000, 'verified' => true,
             'expected_revision' => $revision, 'reason' => 'Synthetic guarded onboarding', 'confirmed' => true];
         $this->postJson('/api/admin/clinical-accounts', [...$data, 'role' => 'root-admin'])->assertUnprocessable();
+        $this->postJson('/api/admin/clinical-accounts', array_diff_key($data, ['reason' => true]))
+            ->assertUnprocessable()->assertJsonValidationErrors('reason');
         $result = $this->postJson('/api/admin/clinical-accounts', $data)->assertOk()->assertJsonPath('data.user.email', null)->assertJsonPath('data.user.NID', null);
         $user = User::findOrFail($result->json('data.user.id'));
         $this->assertTrue(Hash::check($data['password'], $user->password));
@@ -83,11 +87,47 @@ class ClinicalOnboardingTest extends TestCase
         $this->assertSame($specialty->id, $user->doctorProfile->specialties()->first()->id);
         $this->assertStringNotContainsString($data['password'], $result->getContent());
         $this->assertStringNotContainsString($data['NID'], DB::table('audit_events')->get()->toJson());
-        $patient = array_diff_key($data, array_flip(['specialty_id', 'experience_years', 'fee', 'verified']));
+        $this->withSession(['auth.password_confirmed_at' => 0]);
+        Storage::fake('local');
+        config(['auth.patient_access.enabled' => true, 'auth.patient_access.panel_origin' => 'http://localhost:3000']);
+        $patient = array_diff_key($data, array_flip(['specialty_id', 'experience_years', 'fee', 'verified', 'reason', 'password', 'password_confirmation']));
         $patient = [...$patient, 'role' => 'patient', 'email' => 'synthetic-patient@example.test', 'phone' => '09000000124', 'NID' => '1234567891',
             'expected_revision' => $this->getJson('/api/admin/clinical-accounts/create-context')->json('data.revision')];
-        $id = $this->postJson('/api/admin/clinical-accounts', $patient)->assertOk()->json('data.user.id');
-        $this->assertNull(User::findOrFail($id)->doctorProfile);
+        $this->postJson('/api/admin/clinical-accounts', [...$patient, 'password' => $data['password']])->assertUnprocessable();
+        $created = $this->postJson('/api/admin/clinical-accounts', $patient)->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')->assertJsonMissingPath('data.assessment')
+            ->assertJsonPath('data.user.email', null)->assertJsonPath('data.credentials.email', $patient['email']);
+        $newPatient = User::findOrFail($created->json('data.user.id'));
+        $this->assertNull($newPatient->doctorProfile);
+        $this->assertSame(['patient'], $newPatient->getRoleNames()->all());
+        $password = $created->json('data.credentials.password');
+        $this->assertMatchesRegularExpression('/\A(?:[a-z]{6}-){3}[1-9][0-9]{3}\z/', $password);
+        $this->assertTrue(Hash::check($password, $newPatient->password));
+        $this->assertStringNotContainsString($password, DB::table('audit_events')->get()->toJson());
+        $url = $created->json('data.credentials.access_url');
+        $this->assertStringStartsWith('http://localhost:3000/panel/patient-access#', $url);
+        $this->assertTrue($newPatient->is(app(PatientAccessLinks::class)->redeem(
+            parse_url($url, PHP_URL_FRAGMENT), 'Synthetic Clinician', $patient['phone'],
+        )));
+        $this->getJson('/api/admin/users/'.$newPatient->id)->assertOk()->assertJsonMissingPath('data.credentials')->assertDontSee($password);
+    }
+
+    public function test_patient_accounts_cannot_change_role_even_with_confirmed_root_access(): void
+    {
+        $this->signIn(User::factory()->rootAdmin()->create());
+        $patient = User::factory()->patient()->create();
+        $path = '/api/admin/users/'.$patient->id;
+        $revision = $this->getJson($path)->assertOk()->json('data.user.revision');
+        $fields = ['first_name' => 'Synthetic', 'last_name' => 'Patient', 'reason' => 'Synthetic role boundary test', 'expected_revision' => $revision];
+
+        foreach (['doctor', 'admin'] as $role) {
+            $this->putJson($path, [...$fields, 'role' => $role])->assertUnprocessable()->assertJsonValidationErrors('role');
+        }
+        $this->assertSame(['patient'], $patient->fresh()->getRoleNames()->all());
+        $this->assertDatabaseCount('audit_events', 0);
+        $this->withSession(['auth.password_confirmed_at' => 0])->putJson($path.'/account-state', [
+            'account_state' => 'closed', 'reason' => 'Synthetic account closure',
+        ])->assertStatus(423);
     }
 
     public function test_doctor_selects_two_hospitals_with_independent_days_and_doctor_owned_prices(): void
@@ -157,19 +197,24 @@ class ClinicalOnboardingTest extends TestCase
         app(DoctorScheduleService::class)->replaceWeeklyRules($place, [['day' => 'mon', 'windows' => [['checkup_id' => $service->id, 'start' => '08:00', 'end' => '09:00', 'duration_minutes' => 30]]]]);
         $slots = DoctorVisitSlot::orderBy('id')->get()->toArray();
         $this->signIn($actor);
-        $payload = ['expected_revision' => $this->getJson('/api/doctor/practice')->json('data.revision'), 'confirmed' => true, 'reason' => 'Synthetic own price update',
+        $payload = ['expected_revision' => $this->getJson('/api/doctor/practice')->json('data.revision'), 'confirmed' => true,
             'services' => [['id' => $service->id, 'price' => 600000, 'currency' => 'IRR']]];
         $path = '/api/doctor/locations/'.$place->id.'/services';
         $this->putJson($path, $payload)->assertOk();
         $this->assertSame(600000, (int) $place->checkups()->first()->pivot->price_override);
         $this->assertSame($slots, DoctorVisitSlot::orderBy('id')->get()->toArray());
         $audit = \App\Models\AuditEvent::where('action', 'doctor.location.prices.updated')->firstOrFail();
+        $this->assertNull($audit->reason);
         $this->assertSame(450000, $audit->before['services'][0]['price']);
         $this->assertSame(600000, $audit->after['services'][0]['price']);
         $this->putJson($path, $payload)->assertConflict();
         $payload['expected_revision'] = $this->getJson('/api/doctor/practice')->json('data.revision');
         $this->putJson($path, $payload)->assertUnprocessable();
         $payload['services'][0]['price'] = 700000;
+        $anotherService = Checkup::factory()->create();
+        $bulk = [...$payload, 'services' => [...$payload['services'], ['id' => $anotherService->id, 'price' => 450000, 'currency' => 'IRR']]];
+        $this->putJson($path, $bulk)->assertUnprocessable();
+        $this->assertSame(1, $place->checkups()->count());
         $this->mock(AuditLogger::class)->shouldReceive('log')->once()->andThrow(new RuntimeException('Synthetic price audit failure'));
         $this->putJson($path, $payload)->assertStatus(500);
         $this->assertSame(600000, (int) $place->checkups()->first()->pivot->price_override);
@@ -207,7 +252,7 @@ class ClinicalOnboardingTest extends TestCase
     {
         $actor = User::factory()->admin()->create();
         $this->signIn($actor)->withSession(['auth.password_confirmed_at' => 0]);
-        $this->postJson('/api/admin/clinical-accounts', [])->assertStatus(423);
+        $this->postJson('/api/admin/clinical-accounts', ['role' => 'doctor'])->assertStatus(423);
         $this->postJson('/api/admin/hospitals', [])->assertStatus(423);
         $actor->syncRoles(['patient']);
         $this->getJson('/api/admin/hospitals/create-context')->assertForbidden();

@@ -20,8 +20,12 @@ class AdminQuestionnaireResource extends JsonResource
             'cover_image_url' => $this->cover_image_url,
             'content_html' => $this->content_html,
             'version' => $this->version,
+            'type' => $this->intake_definition === null ? 'scored' : 'intake',
+            'intake_definition' => $this->when($this->intake_definition !== null && $this->resource->relationLoaded('questions'), $this->intake_definition),
             'published_at' => $this->published_at?->toISOString(),
-            'questions_count' => $this->whenCounted('questions'),
+            'questions_count' => $this->intake_definition === null
+                ? $this->whenCounted('questions')
+                : array_sum(array_map(fn (array $section): int => count($section['questions']), $this->intake_definition['sections'])),
             'questions' => $this->whenLoaded('questions', fn () => $this->questions->map(fn ($question) => [
                 'id' => $question->id,
                 'public_id' => (string) $question->public_id,

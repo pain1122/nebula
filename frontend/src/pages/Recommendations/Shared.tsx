@@ -8,20 +8,8 @@ export function RuleAccess({ children }: { readonly children: ReactNode }) {
   const { userProfile } = useShellAuth();
   const { t } = useTranslation();
   const roles = userProfile?.roles ?? [];
-  if (!roles.some((role) => ["admin", "root-admin", "doctor"].includes(role)))
-    return <p role="alert">{t("adminReservations.denied")}</p>;
+  if (!roles.includes("root-admin")) return <p role="alert">{t("adminReservations.denied")}</p>;
   return <div key={`${userProfile?.id}:${[...roles].sort().join("|")}`}>{children}</div>;
-}
-export function useRuleRole() {
-  const { userProfile } = useShellAuth();
-  const roles = userProfile?.roles ?? [];
-  const staff = roles.some((role) => ["admin", "root-admin"].includes(role));
-  return {
-    staff,
-    doctor: roles.includes("doctor"),
-    root: roles.includes("root-admin"),
-    prefix: `/api/${staff ? "admin" : "doctor"}/recommendation-rules`,
-  };
 }
 export function WriteStatus({
   write,

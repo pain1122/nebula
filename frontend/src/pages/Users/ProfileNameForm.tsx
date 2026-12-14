@@ -31,7 +31,6 @@ export default function ProfileNameForm({
   const { t, i18n } = useTranslation();
   const [first, setFirst] = useState(profile.user.first_name ?? "");
   const [last, setLast] = useState(profile.user.last_name ?? "");
-  const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -53,8 +52,6 @@ export default function ProfileNameForm({
     first.length <= 100 &&
     last.trim().length > 0 &&
     last.length <= 100 &&
-    reason.trim().length > 0 &&
-    reason.length <= 1000 &&
     (first.trim() !== profile.user.first_name || last.trim() !== profile.user.last_name);
   const submit = async () => {
     if (!valid || blocked || operation.current) return;
@@ -79,7 +76,6 @@ export default function ProfileNameForm({
             {
               first_name: first.trim(),
               last_name: last.trim(),
-              reason: reason.trim(),
               expected_revision: fresh.revision,
             },
             controller.signal,
@@ -116,6 +112,7 @@ export default function ProfileNameForm({
       <Dialog
         open={!password.request}
         busy={busy}
+        size="xl"
         locale={normalizeProductLocale(i18n.resolvedLanguage)}
         title={t("profileOverview.editName")}
         onClose={onClose}
@@ -155,19 +152,6 @@ export default function ProfileNameForm({
                   value={last}
                   onChange={(event) => setLast(event.target.value)}
                   autoComplete="off"
-                />
-              </div>
-              <div className="col-12">
-                <label className="form-label" htmlFor="profile-edit-reason">
-                  {t("adminManage.reason")}
-                </label>
-                <textarea
-                  id="profile-edit-reason"
-                  className="form-control"
-                  required
-                  maxLength={1000}
-                  value={reason}
-                  onChange={(event) => setReason(event.target.value)}
                 />
               </div>
             </div>

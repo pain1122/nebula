@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Api\ApiController;
 use App\Services\Content\ArticleDraftWrite;
+use App\Services\Content\Import\SapibaArticlePresentation;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
@@ -36,8 +37,13 @@ final class ArticleDraftWriteController extends ApiController
                 abort_unless(Schema::hasTable($table), 503);
             }
             $result = $operation === 'context' ? $writer->context($request, $id) : $writer->save($request, $id);
+            if ($operation === 'context' && $result['current'] !== null) {
+                $result['current'] = app(SapibaArticlePresentation::class)->withSourcePresentation($result['current']);
+            }
 
-            return $this->successResponse(data: $result, status: $operation === 'save' && $id === null ? 201 : 200);
+            $created = $operation === 'save' && $id === null && ($result['import']['replayed'] ?? false) !== true;
+
+            return $this->successResponse(data: $result, status: $created ? 201 : 200);
         } catch (ValidationException) {
             return $this->errorResponse('Invalid article draft input.', 422);
         } catch (HttpExceptionInterface $error) {

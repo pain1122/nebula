@@ -32,14 +32,14 @@ class PasswordConfirmationController extends ApiController
             );
         }
 
-        $request->session()->put('auth.password_confirmed_at', time());
-
-        $timeout = (int) config('auth.high_authority_password_timeout', 900);
+        $confirmedAt = now();
+        $request->session()->put('auth.password_confirmed_at', $confirmedAt->getTimestamp());
+        $timeout = (int) config('auth.high_authority_password_timeout');
 
         return $this->successResponse(
             data: [
-                'confirmed_at' => now()->toISOString(),
-                'expires_at' => now()->addSeconds($timeout)->toISOString(),
+                'confirmed_at' => $confirmedAt->toISOString(),
+                'expires_at' => $confirmedAt->copy()->addSeconds($timeout)->toISOString(),
             ],
             message: 'Password confirmed.'
         );

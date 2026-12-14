@@ -128,26 +128,24 @@ async function page(path = `/users/${id}`, locale: "en" | "fa" = "en") {
 async function edit() {
   await screen.findByRole("heading", { name: "Synthetic Patient" });
   fireEvent.click(screen.getByRole("button", { name: en["profileOverview.editName"] }));
+  expect(screen.getByRole("dialog").querySelector(".modal-dialog")).toHaveClass("modal-xl");
   return screen.getByRole("form", { name: en["profileOverview.editName"] });
 }
 function change(form: HTMLElement) {
   fireEvent.change(within(form).getByLabelText(en["users.field.first_name"]), {
     target: { value: "Updated" },
   });
-  fireEvent.change(within(form).getByLabelText(en["adminManage.reason"]), {
-    target: { value: "Synthetic support correction" },
-  });
+  expect(within(form).queryByLabelText(en["adminManage.reason"])).toBeNull();
 }
 const writes = () =>
   execute.mock.calls.map(([call]) => call).filter((call) => call.method === "PUT");
 beforeEach(() => {
   identity.id = 2;
   identity.roles = ["admin"];
-  execute
-    .mockReset()
-    .mockImplementation(async (request) =>
-      reply(fixture(request.path === "/api/panel-profile" ? "self" : "support")),
-    );
+  execute.mockReset().mockImplementation(async (request) => {
+    if (request.path === "/api/my/health-intakes/latest/advice") return reply({ assessment: null });
+    return reply(fixture(request.path === "/api/panel-profile" ? "self" : "support"));
+  });
 });
 afterEach(() => {
   for (const store of stores.splice(0)) store.dispatch(checkupinoApi.util.resetApiState());
@@ -161,7 +159,9 @@ describe("shared profile page and guarded inline editing", () => {
       await page("/profile");
       await screen.findByRole("heading", { name: "Synthetic Patient" });
       expect(
-        execute.mock.calls.some(([request]) => request.path === "/api/my/health-profile"),
+        execute.mock.calls.some(([request]) =>
+          ["/api/my/health-profile", "/api/my/health-intakes/latest/advice"].includes(request.path),
+        ),
       ).toBe(false);
     },
   );
@@ -172,7 +172,30 @@ describe("shared profile page and guarded inline editing", () => {
     expect(execute.mock.calls.some(([request]) => request.path === "/api/my/health-profile")).toBe(
       false,
     );
+    expect(
+      execute.mock.calls.some(([request]) => request.path.startsWith("/api/my/health-intakes")),
+    ).toBe(false);
+    expect(screen.queryByRole("region", { name: en["intake.guidance"] })).toBeNull();
     expect(screen.queryByText(en["health.title"])).toBeNull();
+  });
+  it("shows assessment guidance on the patient's own profile without requesting articles", async () => {
+    identity.roles = ["patient"];
+    const message = { en: "Synthetic guidance", fa: "راهنمای آزمایشی" };
+    execute.mockImplementation(async (request) =>
+      request.path === "/api/my/health-intakes/latest/advice"
+        ? reply({
+            assessment: { guidance: [{ question_key: "q07", choice_key: "daily", message }] },
+          })
+        : reply(fixture("self")),
+    );
+    await page("/profile", "fa");
+    const guidance = await screen.findByRole("region", { name: fa["intake.guidance"] });
+    expect(within(guidance).getByText(message.fa)).toBeVisible();
+    const read = execute.mock.calls.find(
+      ([r]) => r.path === "/api/my/health-intakes/latest/advice",
+    );
+    expect(read?.[0].query?.include_articles).toBeUndefined();
+    expect(screen.queryByText(message.en)).toBeNull();
   });
   it.each(["doctors", "patients"] as const)(
     "returns to the fixed %s operational scope with its filters",
@@ -247,19 +270,19 @@ describe("shared profile page and guarded inline editing", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(en["profileOverview.unavailable"]);
     expect(execute).not.toHaveBeenCalled();
   });
-  it("holds unchanged names and missing reasons, then cancels inline without a write", async () => {
+  it("holds unchanged names, allows a reasonless edit and cancels without writing", async () => {
     await page();
     const form = await edit();
     expect(within(form).getByRole("button", { name: en["users.save"] })).toBeDisabled();
     fireEvent.change(within(form).getByLabelText(en["users.field.first_name"]), {
       target: { value: "Updated" },
     });
-    expect(within(form).getByRole("button", { name: en["users.save"] })).toBeDisabled();
+    expect(within(form).getByRole("button", { name: en["users.save"] })).toBeEnabled();
     fireEvent.click(within(form).getByRole("button", { name: en["users.cancel"] }));
     expect(screen.queryByRole("form")).toBeNull();
     expect(writes()).toHaveLength(0);
   });
-  it("saves only names/reason/fresh revision and refreshes the subject", async () => {
+  it("saves only names and a fresh revision before refreshing the subject", async () => {
     let saved = false;
     execute.mockImplementation(async (request) => {
       if (request.method === "PUT") saved = true;
@@ -285,11 +308,10 @@ describe("shared profile page and guarded inline editing", () => {
       body: {
         first_name: "Updated",
         last_name: "Patient",
-        reason: "Synthetic support correction",
         expected_revision: "a".repeat(64),
       },
     });
-    expect(Object.keys(writes()[0].body as object)).toHaveLength(4);
+    expect(Object.keys(writes()[0].body as object)).toHaveLength(3);
     expect(execute.mock.calls.filter(([call]) => call.method === "GET")).toHaveLength(3);
   });
   it("rejects a stale fresh-read revision without sending a PUT", async () => {

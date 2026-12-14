@@ -11,17 +11,21 @@ use Throwable;
 /** Pure predicates on a server projection. No ownership/review/publication/target eligibility is granted. */
 final class RulePredicateEvaluator
 {
-    public function evaluate(RuleCondition $condition, #[SensitiveParameter] array $health, DateTimeImmutable $instant): PredicateOutcome
+    public function evaluate(RuleCondition $condition, #[SensitiveParameter] array $health, DateTimeImmutable $instant, bool $answersConfirmed = false,
+        #[SensitiveParameter] ?int $assessmentScore = null, bool $scoreAssigned = false): PredicateOutcome
     {
         if (PHP_INT_SIZE !== 8 || ($health['health_catalog_version'] ?? null) !== HealthCatalog::VERSION
             || array_diff(array_keys($health), ['health_catalog_version', 'provenance', 'measurements'])
             || ! is_array($health['provenance'] ?? null) || ! is_array($health['measurements'] ?? null)) {
             return PredicateOutcome::InsufficientData;
         }
+        if ($condition->requiresAnswerConfirmation && ! $answersConfirmed) {
+            return PredicateOutcome::InsufficientData;
+        }
         $instant = $instant->setTimezone(new DateTimeZone('Asia/Tehran'));
         $definition = $condition->definition();
-        $include = $this->node($definition['include'], $health, $instant);
-        $exclude = $definition['exclude'] === null ? false : $this->node($definition['exclude'], $health, $instant);
+        $include = $this->node($definition['include'], $health, $instant, $assessmentScore, $scoreAssigned);
+        $exclude = $definition['exclude'] === null ? false : $this->node($definition['exclude'], $health, $instant, $assessmentScore, $scoreAssigned);
 
         return match (true) {
             $exclude === true => PredicateOutcome::Excluded,
@@ -31,13 +35,14 @@ final class RulePredicateEvaluator
         };
     }
 
-    private function node(array $node, #[SensitiveParameter] array $health, DateTimeImmutable $instant): ?bool
+    private function node(array $node, #[SensitiveParameter] array $health, DateTimeImmutable $instant,
+        #[SensitiveParameter] ?int $assessmentScore, bool $scoreAssigned): ?bool
     {
         if (isset($node['all']) || isset($node['any'])) {
             $all = isset($node['all']);
             $unknown = false;
             foreach ($node[$all ? 'all' : 'any'] as $child) {
-                $value = $this->node($child, $health, $instant);
+                $value = $this->node($child, $health, $instant, $assessmentScore, $scoreAssigned);
                 if ($value === ! $all) {
                     return ! $all;
                 }
@@ -47,6 +52,13 @@ final class RulePredicateEvaluator
             return $unknown ? null : $all;
         }
         $field = $node['field'];
+        if ($field === 'assessment_score') {
+            if ($assessmentScore === null && ! $scoreAssigned && isset($node['fallback'])) {
+                return $this->node($node['fallback'], $health, $instant, null, false);
+            }
+
+            return $assessmentScore === null ? null : $assessmentScore >= $node['value'];
+        }
         if (isset(RuleCondition::LIMITS[$field])) {
             $weight = $field === 'height_cm' ? null : $this->measurement($health, 'weight', $node['max_age_days'], $instant);
             $height = $field === 'weight_kg' ? null : $this->measurement($health, 'height', $node['max_age_days'], $instant);
@@ -61,6 +73,12 @@ final class RulePredicateEvaluator
             $value = $field === 'weight_kg' ? $weight : $height;
 
             return $value === null ? null : $this->numeric($node, $value[0], 1);
+        }
+        if ($field === 'pregnancy') {
+            $gender = $this->fact($health, 'gender', null, $instant)['value'] ?? null;
+            if ($gender !== 'female') {
+                return $gender === 'male' ? false : null;
+            }
         }
         $fact = $this->fact($health, $field === 'age_years' ? 'birth_date' : $field, $node['max_age_days'], $instant);
         if ($fact === null) {

@@ -1,13 +1,7 @@
-.patient-articles .blog-grid-card .blog-img,
 .patient-article-placeholder {
   margin: 0;
   height: 230px;
   width: 100%;
-  object-fit: cover;
-}
-.patient-articles .patient-article-cover {
-  max-height: 480px;
-  object-fit: cover;
 }
 .patient-article-body {
   overflow-wrap: anywhere;
@@ -59,12 +53,6 @@
   display: block;
   clear: both;
 }
-.patient-article-recommendation img {
-  width: 64px;
-  height: 48px;
-  object-fit: cover;
-  border-radius: 0.25rem;
-}
 @media (max-width: 767.98px) {
   .patient-article-body .image-style-side,
   .patient-article-body[dir="rtl"] .image-style-side {
@@ -75,4 +63,33 @@
 }
 .patient-articles aside {
   overflow-wrap: anywhere;
+}
+.article-card-body {
+  container-type: inline-size;
+}
+
+.article-card-actions > a {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.article-card-actions > span {
+  flex-shrink: 0;
+  max-width: 50%;
+}
+
+.article-card-actions > span > button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 13rem) {
+  .article-card-actions .article-bookmark-label {
+    display: none;
+  }
+  .article-card-actions .article-bookmark-icon {
+    margin-inline-end: 0 !important;
+  }
 }

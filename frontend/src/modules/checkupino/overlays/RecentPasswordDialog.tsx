@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 
 import type { RecentPasswordPrompt, RecentPasswordPromptRequest } from "../auth/recentPassword";
 import { ErrorState } from "../feedback";
@@ -104,6 +104,7 @@ const passwordCopy: Readonly<Record<ProductLocale, PasswordCopy>> = {
 };
 
 export interface RecentPasswordDialogProps {
+  readonly inline?: boolean;
   readonly locale?: ProductLocale;
   readonly onCancel: () => void;
   readonly onSubmit: (password: string) => void;
@@ -124,6 +125,7 @@ const requestKey = (request: RecentPasswordPromptRequest) => {
 };
 
 const OpenRecentPasswordDialog = ({
+  inline = false,
   locale = "fa",
   onCancel,
   onSubmit,
@@ -135,6 +137,13 @@ const OpenRecentPasswordDialog = ({
   const [password, setPassword] = useState("");
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const promptId = useId();
+  const formId = inline ? `${promptId}-form` : "recent-password-form";
+  const passwordId = inline ? `${promptId}-password` : "recent-password";
+
+  useEffect(() => {
+    if (inline) passwordRef.current?.focus();
+  }, [inline]);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -154,40 +163,61 @@ const OpenRecentPasswordDialog = ({
     onCancel();
   };
 
+  const form = (
+    <form id={formId} noValidate onSubmit={submit}>
+      <TextField
+        autoComplete="current-password"
+        errorMessages={passwordError ? [passwordError] : []}
+        id={passwordId}
+        label={copy.passwordLabel}
+        name="password"
+        onChange={(event) => setPassword(event.currentTarget.value)}
+        ref={passwordRef}
+        required
+        type="password"
+        value={password}
+      />
+      <ErrorState error={request.requirement} locale={locale} />
+    </form>
+  );
+  const actions = (
+    <>
+      <button className="btn btn-light" onClick={cancel} type="button">
+        {copy.cancel}
+      </button>
+      <button className="btn btn-primary" form={formId} type="submit">
+        {copy.action}
+      </button>
+    </>
+  );
+
+  if (inline) {
+    return (
+      <section
+        aria-labelledby={promptId}
+        className="border rounded p-3 mt-3"
+        dir={locale === "fa" ? "rtl" : "ltr"}
+        lang={locale}
+      >
+        <h6 id={promptId}>{copy.title}</h6>
+        <p>{copy.description}</p>
+        {form}
+        <div className="d-flex flex-wrap gap-2">{actions}</div>
+      </section>
+    );
+  }
+
   return (
     <Dialog
       description={copy.description}
-      footer={
-        <>
-          <button className="btn btn-light" onClick={cancel} type="button">
-            {copy.cancel}
-          </button>
-          <button className="btn btn-primary" form="recent-password-form" type="submit">
-            {copy.action}
-          </button>
-        </>
-      }
+      footer={actions}
       initialFocusRef={passwordRef}
       locale={locale}
       onClose={cancel}
       open
       title={copy.title}
     >
-      <form id="recent-password-form" noValidate onSubmit={submit}>
-        <TextField
-          autoComplete="current-password"
-          errorMessages={passwordError ? [passwordError] : []}
-          id="recent-password"
-          label={copy.passwordLabel}
-          name="password"
-          onChange={(event) => setPassword(event.currentTarget.value)}
-          ref={passwordRef}
-          required
-          type="password"
-          value={password}
-        />
-        <ErrorState error={request.requirement} locale={locale} />
-      </form>
+      {form}
     </Dialog>
   );
 };

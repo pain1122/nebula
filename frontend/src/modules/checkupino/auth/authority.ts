@@ -4,7 +4,7 @@ import type { WireError } from "../api/wire";
 import { TransportError } from "../api/wire";
 import { sessionAuthGateway } from "./gateway";
 import type { SessionAuthGateway } from "./gateway";
-import type { AuthUser, LoginCredentials } from "./types";
+import type { AuthUser, LoginCredentials, PatientAccessCredentials } from "./types";
 import { hasPanelRole, panelLandingFor } from "./panel";
 
 export type AdminAccessDenial = "non-admin" | null;
@@ -36,7 +36,7 @@ const validRedirectIntent = (value: string) =>
   value.startsWith("/") &&
   !value.startsWith("//") &&
   !/^[a-z][a-z\d+.-]*:/i.test(value) &&
-  !["/login", "/logout"].includes(value.split(/[?#]/, 1)[0]);
+  !["/login", "/logout", "/register", "/patient-access"].includes(value.split(/[?#]/, 1)[0]);
 
 export class AdminAuthAuthority {
   private bootstrapRequest: Promise<AdminAuthSnapshot> | null = null;
@@ -105,12 +105,17 @@ export class AdminAuthAuthority {
     return this.bootstrapRequest;
   };
 
-  login = async (credentials: LoginCredentials) => {
+  login = (credentials: LoginCredentials) => this.signIn(() => this.gateway.login(credentials));
+
+  loginWithPatientAccess = (credentials: PatientAccessCredentials) =>
+    this.signIn(() => this.gateway.loginWithPatientAccess(credentials));
+
+  private async signIn(loadUser: () => Promise<AuthUser>) {
     // Finish the session probe before CSRF/login can rotate its cookies or identity.
     if (this.bootstrapRequest) await this.bootstrapRequest;
     this.publish({ denial: null, error: null, identity: null, status: "loading" });
     try {
-      const user = await this.gateway.login(credentials);
+      const user = await loadUser();
       if (!hasPanelRole(user)) return this.rejectNonAdmin(user);
       this.authenticated(user);
       return user;
@@ -120,7 +125,7 @@ export class AdminAuthAuthority {
       }
       throw error;
     }
-  };
+  }
 
   logout = async () => {
     this.guest();

@@ -317,7 +317,7 @@ describe("API-backed user directory", () => {
       last_name: "Created",
       email: "created@example.test",
       phone: "09123456789",
-      birth_date: "1990-04-15",
+      birth_date: "1369/01/26",
       NID: "0012345678",
       reason: "Synthetic staff creation",
     })) {

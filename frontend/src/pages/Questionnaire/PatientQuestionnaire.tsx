@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Card, CardBody, CardHeader, Col, Container, Input, Label, Row } from "reactstrap";
 import BreadCrumb from "../../Components/Common/BreadCrumb";
+import { useAdminAuth } from "../../modules/checkupino/auth/useAdminAuth";
 import { ErrorState, LoadingState } from "../../modules/checkupino/feedback";
 import {
   useQuestionnaireDefinitionQuery,
@@ -41,13 +42,24 @@ const PatientQuestionnaire = ({
 }) => {
   const { t, i18n } = useTranslation();
   const locale = normalizeProductLocale(i18n.resolvedLanguage);
+  const { identity } = useAdminAuth();
   const query = useQuestionnaireDefinitionQuery(slug, { refetchOnMountOrArgChange: true });
   const [sendSubmission, mutation] = useSubmitDemoQuestionnaireMutation();
   const [reviewedDefinition, setDefinition] = useState<QuestionnaireDefinition | null>(null);
   const definition = reviewedDefinition ?? query.currentData ?? null;
   const [selected, setSelected] = useState<Record<number, number>>({});
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const [name, setName] = useState(identity?.name ?? "");
+  const [phone, setPhone] = useState(identity?.phone ?? "");
+  const contactOwner = useRef(identity?.public_id);
+  const contactEdited = useRef({ name: false, phone: false });
+  useEffect(() => {
+    if (contactOwner.current !== identity?.public_id) {
+      contactOwner.current = identity?.public_id;
+      contactEdited.current = { name: false, phone: false };
+    }
+    if (!contactEdited.current.name) setName(identity?.name ?? "");
+    if (!contactEdited.current.phone) setPhone(identity?.phone ?? "");
+  }, [identity?.public_id, identity?.name, identity?.phone]);
   const [result, setResult] = useState<QuestionnaireResult | null>(null);
   const [checking, setChecking] = useState(false);
   const [invalid, setInvalid] = useState(false);
@@ -228,7 +240,10 @@ const PatientQuestionnaire = ({
                               maxLength={255}
                               autoComplete="name"
                               value={name}
-                              onChange={(event) => setName(event.target.value)}
+                              onChange={(event) => {
+                                contactEdited.current.name = true;
+                                setName(event.target.value);
+                              }}
                             />
                           </div>
                           <div className="mb-3">
@@ -241,7 +256,10 @@ const PatientQuestionnaire = ({
                               maxLength={30}
                               autoComplete="tel"
                               value={phone}
-                              onChange={(event) => setPhone(event.target.value)}
+                              onChange={(event) => {
+                                contactEdited.current.phone = true;
+                                setPhone(event.target.value);
+                              }}
                             />
                           </div>
                           <div className="mb-4">

@@ -5,6 +5,8 @@ namespace App\Services\Content;
 use App\Models\ArticleTerm;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Content\Import\ArticleImport;
+use App\Services\Content\Import\ArticleImportPackage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -12,13 +14,16 @@ use Illuminate\Support\Str;
 /** Catalog anchor -> fresh authority -> target/parents. No clinical catalog mutations. */
 final class ArticleTaxonomyWrite
 {
-    public function __construct(private readonly ArticleSnapshots $snapshots, private readonly ArticleContent $content, private readonly AuditLogger $audit) {}
+    public function __construct(private readonly ArticleSnapshots $snapshots, private readonly ArticleContent $content,
+        private readonly AuditLogger $audit, private readonly ArticleImportPackage $importPackage, private readonly ArticleImport $import) {}
 
     public function context(Request $request, ?string $id): array
     {
-        abort_if($request->query(), 422);
+        $query = $request->query();
+        abort_if($query !== [] && $id !== null, 422);
+        $selection = $query === [] ? null : $this->importPackage->select($request, $query, 'category');
 
-        return DB::transaction(function () use ($request, $id) {
+        return DB::transaction(function () use ($request, $id, $selection) {
             [$state, $actor, $term, $snapshot] = $this->locked($request, $id);
 
             return ['id' => $snapshot['id'] ?? null, 'revision' => $this->revision($state, $actor, $snapshot),
@@ -26,7 +31,8 @@ final class ArticleTaxonomyWrite
                 'catalog_revision' => (int) $state->revision, 'can_create' => $term === null,
                 'can_update' => $term !== null && (bool) $term->is_active,
                 'can_retire' => $term !== null && (bool) $term->is_active && ! DB::table('article_terms')->where('parent_id', $term->id)->where('is_active', true)->exists(),
-                'limits' => ['label' => 200, 'description' => 1000, 'reason' => 1000, 'hierarchy_depth' => 64]];
+                'limits' => ['label' => 200, 'description' => 1000, 'reason' => 1000, 'hierarchy_depth' => 64]]
+                + ($selection === null ? [] : ['import' => $this->import->context($selection, (int) $state->revision, $actor)]);
         });
     }
 
@@ -35,52 +41,68 @@ final class ArticleTaxonomyWrite
         abort_unless(in_array($operation, ['create', 'update', 'retire'], true), 422);
         abort_if($request->query(), 422);
         $rules = ['expected_revision' => 'required|string|regex:/\A[a-f0-9]{64}\z/',
-            'reason' => 'required|string|max:1000', 'confirmed' => 'required|accepted'];
+            'reason' => 'nullable|string|max:1000', 'confirmed' => 'required|accepted'];
         if ($operation === 'create') {
             $rules += ['kind' => 'required|in:category,topic,tag', 'slug' => 'required|string|regex:/\A[a-z0-9][a-z0-9-]{1,158}[a-z0-9]\z/'];
         }
         if ($operation !== 'retire') {
-            $rules += ['labels' => 'required|array:en,fa', 'descriptions' => 'sometimes|array:en,fa', 'parent_id' => 'sometimes|nullable|ulid'];
+            $rules += ['labels' => 'required|array:en,fa', 'descriptions' => 'sometimes|array:en,fa',
+                'seo' => 'sometimes|array:en,fa', 'parent_id' => 'sometimes|nullable|ulid'];
         } else {
             $rules += ['action' => 'required|in:retire'];
         }
         // Validate the original JSON: global TrimStrings must not silently erase control bytes.
-        abort_unless($request->isJson() && strlen($request->getContent()) <= 65536, 422);
-        $input = json_decode($request->getContent(), true, 16);
+        $raw = $request->getContent();
+        abort_unless($request->isJson() && strlen($raw) <= ArticleContent::TAXONOMY_EDITORIAL_BYTES, 422);
+        $input = json_decode($raw, true, 16);
         abort_unless(is_array($input) && ! array_is_list($input), 422);
+        abort_if(! array_key_exists('seo', $input) && strlen($raw) > 65536, 422);
+        [$input, $selection] = $this->importPackage->input($request, $input, 'category', $operation === 'create' && $id === null);
+        abort_if($selection !== null && strlen(json_encode($input, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)) > 65536, 422);
         abort_if(array_diff(array_keys($input), array_keys($rules)) !== [], 422);
         $data = validator($input, $rules)->validate();
-        $reason = $this->text($data['reason'], 1000);
-        abort_unless($this->meaningful($reason), 422);
+        $reason = isset($data['reason']) ? $this->text($data['reason'], 1000) : null;
+        abort_unless($reason === null || $this->meaningful($reason), 422);
         if ($operation !== 'retire') {
             $data['labels'] = $this->localized($data['labels'], 200, true);
-            $data['descriptions'] = $this->localized($data['descriptions'] ?? [], 1000, false);
         }
 
         // A lost response is resolved by a fresh read, never by automatically replaying a write.
-        return DB::transaction(function () use ($request, $id, $operation, $data, $reason) {
+        return DB::transaction(function () use ($request, $id, $operation, $data, $reason, $selection) {
             [$state, $actor, $term, $before] = $this->locked($request, $id);
             $confirmedAt = $request->hasSession() ? (int) $request->session()->get('auth.password_confirmed_at', 0) : 0;
-            abort_unless($confirmedAt > 0 && $confirmedAt + (int) config('auth.high_authority_password_timeout', 900) >= time(), 423);
+            abort_unless($confirmedAt > 0 && $confirmedAt + (int) config('auth.high_authority_password_timeout') >= time(), 423);
             abort_unless(hash_equals($this->revision($state, $actor, $before), $data['expected_revision']), 409);
             abort_unless(($operation === 'create') === ($term === null), 409);
             abort_if($term !== null && ! $term->is_active, 409);
+            $attempt = $selection === null ? null : $this->import->begin($selection, (int) $state->revision, $actor);
+            if ($attempt !== null && $attempt['replayed']) {
+                $existing = DB::table('article_terms')->where('public_id', $attempt['target']['public_id'])->first();
+                $this->snapshots->require($existing !== null);
+
+                return $this->snapshots->termResource($this->current($existing)) + ['import' => $attempt];
+            }
             $kind = $term?->kind ?? $data['kind'];
             $slug = $term?->slug ?? $data['slug'];
             if ($operation === 'create') {
                 abort_if(DB::table('article_terms')->where('kind', $kind)->where('slug', $slug)->exists(), 409);
             }
+            $priorEditorial = array_intersect_key($before ?? [], ['descriptions' => true, 'seo' => true]);
+            $rich = isset($data['seo']) || isset($priorEditorial['seo']);
             if ($operation === 'retire') {
                 abort_if(DB::table('article_terms')->where('parent_id', $term->id)->where('is_active', true)->exists(), 409);
                 $labels = $before['labels'];
-                $descriptions = $before['descriptions'];
+                $editorial = $priorEditorial;
                 $parentId = $term->parent_id;
             } else {
                 $labels = $data['labels'];
-                $descriptions = $data['descriptions'];
-                $parentId = $this->parent($data['parent_id'] ?? null, $kind, $term?->id);
+                $editorial = $rich ? $this->content->taxonomyEditorial([
+                    'descriptions' => $data['descriptions'] ?? $priorEditorial['descriptions'] ?? [],
+                    'seo' => $data['seo'] ?? $priorEditorial['seo'] ?? [],
+                ]) : ['descriptions' => $this->localized($data['descriptions'] ?? [], 1000, false)];
+                $parentId = $this->parent($attempt['terms'][0]['id'] ?? $data['parent_id'] ?? null, $kind, $term?->id);
                 if ($before !== null) {
-                    abort_if($this->content->hash([$labels, $descriptions, $parentId]) === $this->content->hash([$before['labels'], $before['descriptions'], $term->parent_id]), 409);
+                    abort_if($this->content->hash([$labels, $editorial, $parentId]) === $this->content->hash([$before['labels'], $priorEditorial, $term->parent_id]), 409);
                 }
             }
             $version = ($term === null ? 0 : (int) $term->current_version) + 1;
@@ -92,9 +114,12 @@ final class ArticleTaxonomyWrite
             } else {
                 $termId = $term->id;
             }
+            $descriptions = $rich
+                ? ['descriptions' => (object) $editorial['descriptions'], 'seo' => (object) $editorial['seo']]
+                : (object) $editorial['descriptions'];
             DB::table('article_term_versions')->insert(['public_id' => strtolower((string) Str::ulid()), 'term_id' => $termId,
-                'version' => $version, 'schema_version' => 1, 'labels' => json_encode((object) $labels, JSON_THROW_ON_ERROR),
-                'descriptions' => json_encode((object) $descriptions, JSON_THROW_ON_ERROR), 'parent_id' => $parentId,
+                'version' => $version, 'schema_version' => $rich ? 2 : 1, 'labels' => json_encode((object) $labels, JSON_THROW_ON_ERROR),
+                'descriptions' => json_encode($descriptions, JSON_THROW_ON_ERROR), 'parent_id' => $parentId,
                 'is_active' => $operation !== 'retire', 'actor_user_id' => $actor->id, 'recorded_at' => $now]);
             DB::table('article_terms')->where('id', $termId)->update(['current_version' => $version, 'parent_id' => $parentId,
                 'is_active' => $operation !== 'retire', 'updated_at' => $now]);
@@ -104,10 +129,12 @@ final class ArticleTaxonomyWrite
             $subject = new ArticleTerm;
             $subject->setRawAttributes((array) $row, true);
             $subject->exists = true;
-            $this->audit->log($request, $actor, 'admin.article_term.'.['create' => 'created', 'update' => 'updated', 'retire' => 'retired'][$operation],
-                $subject, 'high', $before === null ? null : $this->auditSnapshot($before), $this->auditSnapshot($after), reason: $reason);
+            $audit = $this->audit->log($request, $actor, 'admin.article_term.'.['create' => 'created', 'update' => 'updated', 'retire' => 'retired'][$operation],
+                $subject, 'high', $before === null ? null : $this->auditSnapshot($before), $this->auditSnapshot($after),
+                batchId: $attempt['run_id'] ?? null, reason: $reason);
 
-            return $this->snapshots->termResource($after);
+            return $this->snapshots->termResource($after)
+                + ($attempt === null ? [] : ['import' => $this->import->complete($selection, $attempt['run_id'], (int) $termId, $audit)]);
         });
     }
 

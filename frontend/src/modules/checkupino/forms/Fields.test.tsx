@@ -66,7 +66,7 @@ describe("typed field primitives", () => {
       </form>,
     );
 
-    for (const label of ["عنوان", "وضعیت", "توضیحات", "تاریخ", "فایل"]) {
+    for (const label of ["عنوان", "وضعیت", "توضیحات", "تاریخ", "باز کردن تقویم شمسی", "فایل"]) {
       await user.tab();
       expect(screen.getByLabelText(label)).toHaveFocus();
     }

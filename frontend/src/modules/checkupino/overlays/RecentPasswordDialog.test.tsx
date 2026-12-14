@@ -16,11 +16,12 @@ const recentPasswordFailure = () =>
 
 interface FixtureProps {
   readonly coordinator: RecentPasswordCoordinator;
+  readonly inline?: boolean;
   readonly operation: () => Promise<string>;
   readonly signal?: AbortSignal;
 }
 
-const Fixture = ({ coordinator, operation, signal }: FixtureProps) => {
+const Fixture = ({ coordinator, inline, operation, signal }: FixtureProps) => {
   const passwordPrompt = useRecentPasswordDialogPrompt();
   const [outcome, setOutcome] = useState("idle");
 
@@ -40,6 +41,7 @@ const Fixture = ({ coordinator, operation, signal }: FixtureProps) => {
       </button>
       <output>{outcome}</output>
       <RecentPasswordDialog
+        inline={inline}
         onCancel={passwordPrompt.cancel}
         onSubmit={passwordPrompt.submit}
         request={passwordPrompt.request}
@@ -51,12 +53,12 @@ const Fixture = ({ coordinator, operation, signal }: FixtureProps) => {
 const gateway = () => ({
   confirm: vi.fn<RecentPasswordGateway["confirm"]>(async () => ({
     confirmedAt: "2026-08-27T00:00:00Z",
-    expiresAt: "2026-08-27T00:15:00Z",
+    expiresAt: "2026-08-27T12:00:00Z",
   })),
 });
 
 describe("recent-password dialog prompt", () => {
-  it("keeps password ephemeral and lets F13 confirm then retry exactly once", async () => {
+  it.each([false, true])("confirms then retries once with inline mode %s", async (inline) => {
     const user = userEvent.setup();
     const operation = vi
       .fn<() => Promise<string>>()
@@ -64,12 +66,18 @@ describe("recent-password dialog prompt", () => {
       .mockResolvedValueOnce("applied");
     const confirmation = gateway();
     render(
-      <Fixture coordinator={new RecentPasswordCoordinator(confirmation)} operation={operation} />,
+      <Fixture
+        coordinator={new RecentPasswordCoordinator(confirmation)}
+        inline={inline}
+        operation={operation}
+      />,
     );
 
     await user.click(screen.getByRole("button", { name: "شروع" }));
     const password = await screen.findByLabelText(/رمز عبور فعلی/);
     expect(password).toHaveFocus();
+    expect(screen.getByRole(inline ? "region" : "dialog", { name: "تأیید هویت" })).toBeVisible();
+    expect(screen.queryAllByRole("dialog")).toHaveLength(inline ? 0 : 1);
 
     await user.type(password, "secret-password");
     await user.click(screen.getByRole("button", { name: "تأیید رمز عبور" }));

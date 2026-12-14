@@ -40,25 +40,26 @@ final class ArticlePublicationSchedules
         abort_unless(is_array($input) && ! array_is_list($input), 422);
         $rules = ['action' => 'required|in:arm,cancel', 'expected_revision' => 'required|string|regex:/\A[a-f0-9]{64}\z/',
             'expected_version' => 'required|integer|min:1|max:4294967295', 'expected_hash' => 'required|string|regex:/\A[a-f0-9]{64}\z/',
-            'reason' => 'required|string|max:1000', 'confirmed' => 'required|accepted'];
+            'reason' => 'nullable|string|max:1000', 'confirmed' => 'required|accepted'];
         abort_if(array_diff(array_keys($input), array_keys($rules)) !== [], 422);
         $data = validator($input, $rules)->validate();
-        $reason = $data['reason'];
-        abort_unless(mb_check_encoding($reason, 'UTF-8') && ! preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/', $reason)
-            && preg_match('/[^\s\p{Z}\p{Cf}]/u', $reason), 422);
+        $reason = $data['reason'] ?? null;
+        abort_unless($reason === null || (mb_check_encoding($reason, 'UTF-8') && ! preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/', $reason)
+            && preg_match('/[^\s\p{Z}\p{Cf}]/u', $reason)), 422);
+        $reason = $reason === null ? null : trim($reason);
 
         return DB::transaction(function () use ($request, $id, $data, $reason, $fromComposer) {
             [$catalog, $actor, $article, $current, $schedule] = $this->locked($request, $id);
             $confirmed = $request->hasSession() ? (int) $request->session()->get('auth.password_confirmed_at', 0) : 0;
             if (! $fromComposer) {
-                abort_unless($confirmed > 0 && $confirmed + (int) config('auth.high_authority_password_timeout', 900) >= time(), 423);
+                abort_unless($confirmed > 0 && $confirmed + (int) config('auth.high_authority_password_timeout') >= time(), 423);
             }
             abort_unless(hash_equals($this->revision($catalog, $actor, $current, $schedule, $data['action']), $data['expected_revision'])
                 && (int) $data['expected_version'] === $current['working']['version']
                 && hash_equals($current['working']['content_hash'], $data['expected_hash']), 409);
             abort_unless($this->blockers($article, $current, $schedule, $data['action']) === [], 409);
             if ($data['action'] === 'cancel') {
-                $this->state->finish($request, $actor, $article, $schedule, 'cancelled', 'staff_cancelled', 'cancelled', trim($reason));
+                $this->state->finish($request, $actor, $article, $schedule, 'cancelled', 'staff_cancelled', 'cancelled', $reason);
             } else {
                 $preference = $current['working']['presentation']['publication'];
                 $values = ['article_id' => $article->id, 'version' => $current['working']['version'],
@@ -74,7 +75,7 @@ final class ArticlePublicationSchedules
                 }
                 $after = DB::table('article_publication_schedules')->where('article_id', $article->id)->first();
                 $this->state->record($request, $actor, $article, $schedule === null ? 'armed' : 'rescheduled',
-                    $this->state->resource($schedule), $this->state->resource($after), trim($reason));
+                    $this->state->resource($schedule), $this->state->resource($after), $reason);
             }
             $this->snapshots->require((int) $catalog->revision < 9007199254740991);
             DB::table('article_catalog_state')->where('id', 1)->update(['revision' => (int) $catalog->revision + 1, 'updated_at' => now('UTC')]);

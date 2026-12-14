@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { createInstance } from "i18next";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,11 +12,15 @@ import {
   type HealthProfile,
 } from "../modules/checkupino/profiles/health";
 import { TransportError, classifyWireFailure } from "../modules/checkupino/api/wire";
+import { useClinicalWrite } from "../modules/checkupino/profiles/useClinicalWrite";
 
-const { execute, actor, listeners } = vi.hoisted(() => ({
+const { execute, actor, listeners, passwordRun } = vi.hoisted(() => ({
   execute: vi.fn<(request: TransportRequest) => Promise<TransportResponse<unknown>>>(),
   actor: { id: 4, status: "authenticated" },
   listeners: new Set<() => void>(),
+  passwordRun: vi.fn<(operation: () => Promise<void>) => Promise<void>>(async (operation) =>
+    operation(),
+  ),
 }));
 vi.mock("../modules/checkupino/api/transport", async (original) => ({
   ...(await original<typeof import("../modules/checkupino/api/transport")>()),
@@ -33,7 +37,7 @@ vi.mock("../modules/checkupino/auth/authority", () => ({
 }));
 vi.mock("../modules/checkupino/auth/recentPassword", async (original) => ({
   ...(await original<typeof import("../modules/checkupino/auth/recentPassword")>()),
-  recentPasswordCoordinator: { run: async (operation: () => Promise<void>) => operation() },
+  recentPasswordCoordinator: { run: passwordRun },
 }));
 const id = "01m4hfgan168p6q5ftp528285f";
 const initial = (): HealthProfile => ({
@@ -85,10 +89,41 @@ async function page(locale = "en") {
 }
 beforeEach(() => {
   execute.mockReset();
+  passwordRun.mockClear();
   actor.id = 4;
   actor.status = "authenticated";
   sessionStorage.clear();
   localStorage.clear();
+});
+
+it("keeps revision checks when submitting an answer confirmation without a password prompt", async () => {
+  const { result } = renderHook(() =>
+    useClinicalWrite("recommendation-answers", { confirmPassword: false }),
+  );
+  const profile = initial();
+  const receipt = { ...profile, recommendation_answers_confirmed: true };
+  const save = vi.fn<() => Promise<typeof receipt>>(async () => receipt);
+  const accepted = vi.fn<(value: typeof receipt) => void>();
+
+  await act(async () => {
+    await result.current.run(async () => profile, profile.revision, save, accepted);
+  });
+
+  expect(save).toHaveBeenCalledOnce();
+  expect(accepted).toHaveBeenCalledWith(receipt);
+  expect(passwordRun).not.toHaveBeenCalled();
+  expect(result.current.password.request).toBeNull();
+
+  await act(async () => {
+    await result.current.run(
+      async () => ({ revision: "b".repeat(64) }),
+      profile.revision,
+      save,
+      accepted,
+    );
+  });
+  expect(save).toHaveBeenCalledOnce();
+  expect(result.current.uncertain).toBe(true);
 });
 
 describe("patient health foundation", () => {
@@ -109,6 +144,35 @@ describe("patient health foundation", () => {
       expect(screen.getByLabelText(labels["health.gender"])).toHaveValue("");
     },
   );
+
+  it.each(["en", "fa"])("shows pregnancy only for female gender in %s", async (locale) => {
+    execute.mockResolvedValue(reply(initial()));
+    await page(locale);
+    const labels = locale === "fa" ? fa : en;
+    fireEvent.click(await screen.findByRole("button", { name: labels["health.edit"] }));
+    const gender = screen.getByLabelText(labels["health.gender"]);
+    expect(screen.queryByLabelText(labels["health.pregnancy"])).toBeNull();
+    fireEvent.change(gender, { target: { value: "female" } });
+    fireEvent.change(screen.getByLabelText(labels["health.pregnancy"]), {
+      target: { value: "yes" },
+    });
+    fireEvent.change(gender, { target: { value: "male" } });
+    expect(screen.queryByLabelText(labels["health.pregnancy"])).toBeNull();
+    fireEvent.change(gender, { target: { value: "female" } });
+    expect(screen.getByLabelText(labels["health.pregnancy"])).toHaveValue("yes");
+    fireEvent.change(gender, { target: { value: "male" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: labels["health.confirm"] }));
+    fireEvent.click(screen.getByRole("button", { name: labels["users.save"] }));
+    await waitFor(() => expect(execute.mock.calls.some(([r]) => r.method === "PUT")).toBe(true));
+    expect(passwordRun).not.toHaveBeenCalled();
+    expect(execute.mock.calls.find(([r]) => r.method === "PUT")?.[0].body).toEqual({
+      expected_revision: "a".repeat(64),
+      catalog_version: "health-2026-10-22.1",
+      confirmed: true,
+      changes: { gender: "male" },
+      measurements: {},
+    });
+  });
 
   it("submits stable taxonomy IDs after a fresh read, without labels or unrelated facts", async () => {
     execute.mockResolvedValue(reply(initial()));

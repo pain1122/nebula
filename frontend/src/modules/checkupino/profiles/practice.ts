@@ -83,7 +83,7 @@ export const readPractice = async (signal: AbortSignal) => {
   return parse(response.data);
 };
 export const savePractice = async (
-  data: PracticeWrite & { expected_revision: string; reason: string; confirmed: true },
+  data: PracticeWrite & { expected_revision: string; reason?: string; confirmed: true },
   signal: AbortSignal,
 ) => {
   signal.throwIfAborted();

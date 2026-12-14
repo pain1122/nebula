@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SolarDateInput } from "../../modules/checkupino/forms";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Card, CardBody, CardHeader, Container, Row } from "reactstrap";
 import BreadCrumb from "../../Components/Common/BreadCrumb";
@@ -515,14 +516,21 @@ function ScheduleCollection({
                           </option>
                         ))}
                       </select>
+                    ) : key === "from" || key === "to" ? (
+                      <SolarDateInput
+                        id={`schedule-${kind}-${key}`}
+                        locale={locale}
+                        value={value}
+                        onValueChange={(date) => setFilter(key, date || undefined)}
+                      />
                     ) : (
                       <input
                         className="form-control"
                         id={`schedule-${kind}-${key}`}
-                        type={key === "from" || key === "to" ? "date" : "number"}
+                        type="number"
                         dir="ltr"
-                        min={key === "from" || key === "to" ? undefined : 1}
-                        step={key === "from" || key === "to" ? undefined : 1}
+                        min={1}
+                        step={1}
                         value={value}
                         onChange={(event) => setFilter(key, event.target.value || undefined)}
                       />

@@ -199,7 +199,11 @@ function ScheduleConfirmation({
       ) : null}
       {context?.blockers.length ? (
         <p role="alert" className="alert alert-warning">
-          {t("content.schedule.blockedNotice")}
+          {t(
+            context.blockers.includes("import_publication_hold")
+              ? "content.blocker.import_publication_hold"
+              : "content.schedule.blockedNotice",
+          )}
         </p>
       ) : null}
     </ConfirmContent>

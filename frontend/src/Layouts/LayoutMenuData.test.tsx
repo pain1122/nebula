@@ -133,7 +133,7 @@ describe("role-loaded navigation data", () => {
     renderMenu();
 
     expect(screen.getByLabelText("navigation labels")).toHaveTextContent(
-      "product.navigation.productAdmin|product.navigation.home|navigation.appointments|adminReservations.title|adminManage.schedules|adminManage.medical-requests|navigation.questionnaires|adminManage.questionnaires|adminManage.questionnaire-submissions|navigation.people|adminManage.doctors|adminManage.patients",
+      "product.navigation.productAdmin|product.navigation.home|navigation.appointments|adminReservations.title|adminManage.schedules|adminManage.medical-requests|navigation.questionnaires|adminManage.questionnaires|adminManage.create|intake.create|adminManage.questionnaire-submissions|navigation.people|adminManage.doctors|adminManage.patients",
     );
     expect(screen.getByLabelText("navigation labels")).not.toHaveTextContent(
       "product.navigation.system",

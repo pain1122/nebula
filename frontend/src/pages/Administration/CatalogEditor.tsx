@@ -153,6 +153,12 @@ export default function CatalogEditor({
   return (
     <ActionDialog
       target={{
+        reasonRequired:
+          operation === "archive" ||
+          (operation === "update" &&
+            initial?.kind === "specialties" &&
+            initial.counts.children > 0 &&
+            values.relation !== String(initial.parent?.id ?? "")),
         title: t(`catalog.${operation}`),
         method: operation === "create" ? "POST" : operation === "update" ? "PUT" : "DELETE",
         path: `/api/admin/${kind}${initial ? "/" + initial.id : ""}`,

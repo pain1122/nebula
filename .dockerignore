@@ -15,6 +15,33 @@ tests
 .env.*
 !.env.example
 !.env.production.example
+# Private source exports and inspected upstream theme are never build inputs.
+.local
+[1-7].csv
+p.csv
+sapiba-thumbnails-*.zip
+sapiba-edu-thumbnails-*.zip
+icons
+Pishgiri_Document_01_v1-1.docx
+fffffffffff.pdf
+docs/deployment/evidence
+profile_sapiba
+profile_sapiba.zip
+Post types and publication statuses.sql
+Available taxonomies.sql
+ACF field definitions and settings.sql
+Blog metadata field names and usage counts.sql
+public-content.sql
+content-metadata.sql
+article-terms.sql
+content-term-links.sql
+recommendation-options.sql
+media-attachments.sql
+media-metadata.sql
+wordpress-profile-code.zip
+wordpress-profile-images.zip
+wordpress-main-images.zip
+wordpress-source-images*.zip
 .phpunit.result.cache
 Dockerfile
 README.md

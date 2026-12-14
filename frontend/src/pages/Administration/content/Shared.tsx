@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Card, CardBody, Container } from "reactstrap";
 import { useShellAuth } from "../../../Layouts/ShellAuthContext";
-import Select from "react-select";
+import Select, { defaultTheme } from "react-select";
 import BreadCrumb from "../../../Components/Common/BreadCrumb";
 import ActionDialog, { type ActionTarget } from "../ActionDialog";
 import { adminAuthAuthority } from "../../../modules/checkupino/auth/authority";
@@ -22,9 +22,17 @@ import {
   formatProductTimestamp,
   formatProductNumber,
 } from "../../../modules/checkupino/preferences/localization";
-import { questionnaireRichHtml } from "../questionnaireRichHtml";
 import { articleRichHtml } from "./articleRichHtml";
-import { imageUrl } from "../../../modules/checkupino/content/media";
+import { ArticleContents } from "../../../modules/checkupino/content/ArticleContents";
+import {
+  indexArticleHeadings,
+  withoutSapibaContents,
+} from "../../../modules/checkupino/content/articleHeadings";
+import {
+  imageUrl,
+  type sourceThumbnail as importedThumbnail,
+} from "../../../modules/checkupino/content/media";
+import type { OverlayProps } from "../../../modules/checkupino/overlays";
 
 export function ContentAccess({ children }: { readonly children: ReactNode }) {
   const { capabilities, userProfile } = useShellAuth();
@@ -169,29 +177,44 @@ export function ContentDate({ value }: { readonly value: string | null }) {
 export function Preview({
   version,
   initialLanguage,
+  sourceThumbnail,
+  sapibaImported,
 }: {
   readonly version: Pick<
     ArticleVersion,
     "translations" | "health_references" | "source_links" | "presentation"
   >;
   readonly initialLanguage?: "en" | "fa";
+  readonly sourceThumbnail?: ReturnType<typeof importedThumbnail>;
+  readonly sapibaImported?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const preferred = i18n.resolvedLanguage === "fa" ? "fa" : "en";
   const [choice, setChoice] = useState<"en" | "fa">(initialLanguage ?? preferred);
   const lang = version.translations[choice] ? choice : choice === "en" ? "fa" : "en";
   const text = version.translations[lang];
-  let html: string;
+  const thumbnail = version.presentation?.thumbnail;
+  const cover = thumbnail
+    ? {
+        src: imageUrl(thumbnail.asset.id),
+        width: thumbnail.asset.width,
+        height: thumbnail.asset.height,
+        srcSet: undefined,
+      }
+    : sourceThumbnail;
+  const headingPrefix = "article-preview-" + useId().replace(/[^\w-]/g, "");
+  let contents: ReturnType<typeof indexArticleHeadings>;
   try {
-    html = version.presentation
-      ? articleRichHtml(
-          text?.body_html ?? "",
-          version.presentation.inline
-            .filter((ref) => ref.language === lang)
-            .map((ref) => ref.asset.id),
-          true,
-        )
-      : questionnaireRichHtml(text?.body_html ?? "");
+    const body = document.createElement("template");
+    const html = text?.body_html ?? "";
+    body.innerHTML = articleRichHtml(
+      sapibaImported && lang === "fa" ? withoutSapibaContents(html) : html,
+      (version.presentation?.inline ?? [])
+        .filter((ref) => ref.language === lang)
+        .map((ref) => ref.asset.id),
+      true,
+    );
+    contents = indexArticleHeadings(body, headingPrefix);
   } catch {
     return <p role="alert">{t("content.invalidContent")}</p>;
   }
@@ -223,16 +246,22 @@ export function Preview({
       {text ? (
         <article dir={lang === "fa" ? "rtl" : "ltr"} lang={lang} className="text-break">
           <h4>{text.title || t("content.untitled")}</h4>
-          {version.presentation?.thumbnail ? (
+          {cover ? (
             <img
               className="img-fluid rounded mb-3"
               style={{ maxHeight: 300, objectFit: "contain" }}
-              src={imageUrl(version.presentation.thumbnail.asset.id)}
-              alt={version.presentation.thumbnail.alt[lang]}
+              {...cover}
+              sizes={cover.srcSet ? "(min-width: 992px) 640px, 90vw" : undefined}
+              alt={thumbnail?.alt[lang] ?? ""}
+              referrerPolicy="origin"
             />
           ) : null}
           {text.summary ? <p className="text-muted">{text.summary}</p> : null}
-          <div dangerouslySetInnerHTML={{ __html: html }} />
+          <ArticleContents headings={contents.headings} language={lang} />
+          <div
+            className="article-contents-body"
+            dangerouslySetInnerHTML={{ __html: contents.html }}
+          />
           {text.seo ? (
             <details className="card mt-3" data-article-seo-preview>
               <summary className="card-header">{t("content.seo.heading")}</summary>
@@ -304,6 +333,7 @@ export function Preview({
 export function ConfirmContent({
   target,
   valid,
+  size,
   onClose,
   onSaved,
   onUncertain,
@@ -312,6 +342,7 @@ export function ConfirmContent({
 }: {
   readonly target: ActionTarget;
   readonly valid: boolean;
+  readonly size?: OverlayProps["size"];
   readonly onClose: () => void;
   readonly onSaved: () => void;
   readonly onUncertain: () => void;
@@ -331,6 +362,7 @@ export function ConfirmContent({
         },
       }}
       valid={valid && confirmed}
+      size={size}
       onClose={onClose}
       onSaved={onSaved}
       onUncertain={onUncertain}
@@ -350,6 +382,25 @@ export function ConfirmContent({
     </ActionDialog>
   );
 }
+export const velzonSelectTheme = {
+  ...defaultTheme,
+  colors: {
+    ...defaultTheme.colors,
+    neutral0: "var(--vz-secondary-bg)",
+    neutral5: "var(--vz-tertiary-bg)",
+    neutral10: "var(--vz-tertiary-bg)",
+    neutral20: "var(--vz-border-color)",
+    neutral30: "var(--vz-border-color)",
+    neutral40: "var(--vz-secondary-color)",
+    neutral50: "var(--vz-secondary-color)",
+    neutral60: "var(--vz-body-color)",
+    neutral80: "var(--vz-body-color)",
+    primary: "var(--vz-primary)",
+    primary25: "var(--vz-tertiary-bg)",
+    primary50: "var(--vz-tertiary-bg)",
+  },
+};
+
 export function TaxonomyPicker({
   selected,
   onChange,
@@ -357,6 +408,7 @@ export function TaxonomyPicker({
   disabled = false,
   max = 30,
   excluded,
+  parentPicker = false,
 }: {
   readonly selected: ArticleTerm[];
   readonly onChange: (value: ArticleTerm[]) => void;
@@ -364,27 +416,43 @@ export function TaxonomyPicker({
   readonly disabled?: boolean;
   readonly max?: number;
   readonly excluded?: string;
+  readonly parentPicker?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.resolvedLanguage === "fa" ? "fa" : "en";
   const [kind, setKind] = useState<TermKind>(fixedKind ?? "category");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const query = { kind: fixedKind ?? kind, q: search, page, per_page: 10, active: "1" };
+  const [parentOptions, setParentOptions] = useState<ArticleTerm[]>([]);
+  const [seenPage, setSeenPage] = useState<Page<ArticleTerm>>();
+  const query = {
+    kind: fixedKind ?? kind,
+    q: search,
+    page,
+    per_page: parentPicker ? 50 : 10,
+    active: "1",
+  };
   const result = useContent("/api/admin/article-taxonomies", query, (wire) =>
     parsePage(wire, (row) => termSchema.parse(row)),
   );
+  if (parentPicker && result.data && result.data !== seenPage) {
+    const terms = result.data.data;
+    setSeenPage(result.data);
+    setParentOptions((old) =>
+      page === 1 ? terms : [...new Map([...old, ...terms].map((term) => [term.id, term])).values()],
+    );
+  }
   const prefix = fixedKind ? "content-picker-" + fixedKind : "content-picker";
-  const available =
-    result.data?.data.filter(
-      (term: ArticleTerm) =>
-        term.id !== excluded &&
-        term.kind === (fixedKind ?? kind) &&
-        term.is_active &&
-        term.currently_active !== false,
-    ) ?? [];
+  const options = parentPicker ? (result.error ? [] : parentOptions) : (result.data?.data ?? []);
+  const available = options.filter(
+    (term: ArticleTerm) =>
+      term.id !== excluded &&
+      term.kind === (fixedKind ?? kind) &&
+      term.is_active &&
+      term.currently_active !== false,
+  );
   return (
-    <fieldset disabled={disabled}>
+    <fieldset disabled={disabled} data-taxonomy-parent-picker={parentPicker || undefined}>
       {!fixedKind ? (
         <div className="mb-3">
           <label className="form-label" htmlFor={prefix + "-kind"}>
@@ -411,6 +479,7 @@ export function TaxonomyPicker({
         inputId={prefix + "-search"}
         instanceId={prefix}
         classNamePrefix="react-select"
+        theme={parentPicker ? velzonSelectTheme : undefined}
         isMulti
         isRtl={lang === "fa"}
         isDisabled={disabled}
@@ -431,17 +500,29 @@ export function TaxonomyPicker({
         )}
         onChange={(values: readonly ArticleTerm[]) => onChange([...values])}
         onInputChange={(value: string, action: { action: string }) => {
-          if (action.action === "input-change") {
+          if (action.action === "input-change" && value !== search) {
             setSearch(value);
             setPage(1);
+            setParentOptions([]);
           }
         }}
+        onMenuScrollToBottom={
+          parentPicker
+            ? () => {
+                const pagination = result.data?.pagination;
+                if (!result.busy && pagination && page < Math.min(10000, pagination.last_page)) {
+                  setPage(page + 1);
+                }
+              }
+            : undefined
+        }
+        captureMenuScroll={parentPicker || undefined}
         inputValue={search}
         filterOption={null}
         isOptionDisabled={(term: ArticleTerm) =>
           !selected.some((value) => value.id === term.id) && selected.length >= max
         }
-        closeMenuOnSelect={false}
+        closeMenuOnSelect={parentPicker}
         menuPlacement="auto"
         placeholder={t("content.selectTerms")}
         noOptionsMessage={() => t("content.emptyTerms")}
@@ -452,11 +533,13 @@ export function TaxonomyPicker({
           {t("adminReservations.refresh")}
         </button>
       ) : null}
-      <PageButtons
-        page={result.data?.pagination}
-        onPage={setPage}
-        disabled={disabled || result.busy}
-      />
+      {parentPicker ? null : (
+        <PageButtons
+          page={result.data?.pagination}
+          onPage={setPage}
+          disabled={disabled || result.busy}
+        />
+      )}
     </fieldset>
   );
 }

@@ -106,10 +106,14 @@ beforeEach(() => {
 afterEach(() => {
   for (const store of stores.splice(0)) store.dispatch(checkupinoApi.util.resetApiState());
 });
-const confirm = async (copy = en) => {
-  fireEvent.change(screen.getByLabelText(copy["adminManage.reason"]), {
-    target: { value: "Synthetic practice reason" },
-  });
+const confirm = async (copy = en, weekly = false) => {
+  if (weekly) {
+    fireEvent.change(screen.getByLabelText(copy["adminManage.reason"]), {
+      target: { value: "Synthetic practice reason" },
+    });
+  } else {
+    expect(screen.queryByLabelText(copy["adminManage.reason"])).toBeNull();
+  }
   fireEvent.click(screen.getByRole("checkbox", { name: copy["doctorPractice.confirm"] }));
   fireEvent.click(screen.getByRole("button", { name: copy["users.save"] }));
 };
@@ -158,7 +162,6 @@ describe("owner-only doctor practice controls", () => {
       mode: "professional",
       ...initial().professional,
       experience_years: 12,
-      reason: "Synthetic practice reason",
       confirmed: true,
       expected_revision: "a".repeat(64),
     });
@@ -192,7 +195,7 @@ describe("owner-only doctor practice controls", () => {
     await confirm();
     await screen.findByLabelText(/Current password/);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    await screen.findByLabelText(en["adminManage.reason"]);
+    await screen.findByRole("checkbox", { name: en["doctorPractice.confirm"] });
     expect(execute.mock.calls.filter(([r]) => r.method === "PUT")).toHaveLength(1);
     expect(execute.mock.calls.some(([r]) => r.path === "/api/auth/confirm-password")).toBe(false);
     expect(sessionStorage.getItem("checkupino.practice.pending.v1.4")).toBeNull();
@@ -232,7 +235,7 @@ describe("owner-only doctor practice controls", () => {
     await page();
     fireEvent.click(await screen.findByRole("button", { name: en["doctorPractice.editDays"] }));
     fireEvent.click(screen.getByRole("button", { name: en["doctorPractice.removeWindow"] }));
-    await confirm();
+    await confirm(en, true);
     await screen.findByText(en["users.saved"]);
     expect(execute.mock.calls.find(([r]) => r.method === "PUT")?.[0].body).toEqual({
       mode: "weekly",
@@ -272,7 +275,7 @@ describe("owner-only doctor practice controls", () => {
       expect(preview.querySelectorAll("bdi")).toHaveLength(7);
       expect(preview.textContent).not.toContain("10:00");
       expect(day.getByLabelText(copy["doctorPractice.duration"])).toHaveValue(30);
-      await confirm(copy);
+      await confirm(copy, true);
       await screen.findByText(copy["users.saved"]);
       expect(execute.mock.calls.find(([r]) => r.method === "PUT")?.[0].body).toMatchObject({
         mode: "weekly",
@@ -341,7 +344,7 @@ describe("owner-only doctor practice controls", () => {
     fireEvent.change(day.getByLabelText(en["workingHours.breakEnd"]), {
       target: { value: "10:20" },
     });
-    await confirm();
+    await confirm(en, true);
     await screen.findByText(en["users.saved"]);
     expect(execute.mock.calls.find(([r]) => r.method === "PUT")?.[0].body).toMatchObject({
       mode: "weekly",

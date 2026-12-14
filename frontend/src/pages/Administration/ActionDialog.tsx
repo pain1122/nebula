@@ -11,6 +11,7 @@ import {
   Dialog,
   RecentPasswordDialog,
   useRecentPasswordDialogPrompt,
+  type OverlayProps,
 } from "../../modules/checkupino/overlays";
 import { normalizeProductLocale } from "../../modules/checkupino/preferences/localization";
 
@@ -20,12 +21,14 @@ export interface ActionTarget {
   readonly method: "POST" | "PUT" | "DELETE";
   readonly body: Readonly<Record<string, unknown>>;
   readonly verify: (signal: AbortSignal) => Promise<void>;
+  readonly reasonRequired?: boolean;
   readonly write?: typeof administrationWrite;
 }
 export default function ActionDialog({
   target,
   children,
   valid = true,
+  size,
   onClose,
   onSaved,
   onUncertain,
@@ -33,6 +36,7 @@ export default function ActionDialog({
   readonly target: ActionTarget;
   readonly children?: ReactNode;
   readonly valid?: boolean;
+  readonly size?: OverlayProps["size"];
   readonly onClose: () => void;
   readonly onSaved: () => void;
   readonly onUncertain?: () => void;
@@ -40,6 +44,8 @@ export default function ActionDialog({
   const { t, i18n } = useTranslation();
   const locale = normalizeProductLocale(i18n.resolvedLanguage);
   const [reason, setReason] = useState("");
+  const needsReason = target.reasonRequired === true;
+  const missingReason = needsReason && reason.trim() === "";
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [uncertain, setUncertain] = useState(false);
@@ -57,7 +63,7 @@ export default function ActionDialog({
     });
   }, [onClose]);
   const submit = async () => {
-    if (operation.current || uncertain || !valid || !reason.trim()) return;
+    if (operation.current || uncertain || !valid || missingReason) return;
     const controller = new AbortController();
     operation.current = controller;
     setBusy(true);
@@ -72,7 +78,7 @@ export default function ActionDialog({
           await (target.write ?? administrationWrite)(
             target.path,
             target.method,
-            { ...target.body, reason: reason.trim() },
+            { ...target.body, ...(needsReason ? { reason: reason.trim() } : {}) },
             controller.signal,
           );
         },
@@ -105,6 +111,7 @@ export default function ActionDialog({
       <Dialog
         open={!password.request}
         busy={busy}
+        size={size}
         title={target.title}
         locale={locale}
         onClose={() => {
@@ -119,17 +126,21 @@ export default function ActionDialog({
         >
           <fieldset disabled={busy || uncertain}>
             {children}
-            <label className="form-label d-block" htmlFor="administrative-reason">
-              {t("adminManage.reason")}
-            </label>
-            <textarea
-              id="administrative-reason"
-              className="form-control mb-3"
-              required
-              maxLength={1000}
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-            />
+            {needsReason && (
+              <>
+                <label className="form-label d-block" htmlFor="administrative-reason">
+                  {t("adminManage.reason")}
+                </label>
+                <textarea
+                  id="administrative-reason"
+                  className="form-control mb-3"
+                  required
+                  maxLength={1000}
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                />
+              </>
+            )}
             <p className="text-muted">{t("adminManage.confirmNotice")}</p>
           </fieldset>
           {failure ? (
@@ -141,7 +152,7 @@ export default function ActionDialog({
             <button
               type="submit"
               className="btn btn-primary"
-              disabled={busy || uncertain || !valid || !reason.trim()}
+              disabled={busy || uncertain || !valid || missingReason}
             >
               {t(busy ? "adminManage.saving" : "adminManage.confirm")}
             </button>

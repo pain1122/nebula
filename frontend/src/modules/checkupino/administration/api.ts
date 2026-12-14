@@ -3,6 +3,7 @@ import { adminMedicalFileDownloadUrl, checkupinoTransport } from "../api/transpo
 import { z } from "../forms";
 import { checkupinoApi } from "../query/api";
 import { adaptModernAdminList } from "../query/lists";
+import { intakeDefinition } from "../questionnaire/intake";
 import type { ServerTableEndpointAdapter } from "../table";
 
 const id = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
@@ -80,13 +81,15 @@ const definition = z.object({
   slug: z.string(),
   status: z.enum(["draft", "published"]),
   version: id,
+  type: z.enum(["scored", "intake"]).optional(),
+  intake_definition: intakeDefinition.optional(),
   cover_image_url: z.string().nullable(),
   content_html: z.string().nullable(),
   created_at: timestamp,
   updated_at: timestamp,
   published_at: timestamp,
   questions_count: count.optional(),
-  questions: z.array(question).min(1).max(100).optional(),
+  questions: z.array(question).max(100).optional(),
   recommendations: z.array(recommendation).max(100).optional(),
 });
 const submission = z.object({
@@ -211,8 +214,11 @@ export const adaptMedicalDetail = (response: unknown, expected: string) => {
 };
 export const adaptQuestionnaire = (response: unknown, expected: number) => {
   const row = z.object({ data: definition }).parse(response).data;
-  if (row.id !== expected || !row.questions || !row.recommendations)
-    throw new Error("Questionnaire detail binding rejected.");
+  const valid =
+    row.type === "intake"
+      ? !!row.intake_definition
+      : !!row.questions?.length && !!row.recommendations;
+  if (row.id !== expected || !valid) throw new Error("Questionnaire detail binding rejected.");
   return row;
 };
 export const adaptSubmission = (response: unknown, expected: string) => {

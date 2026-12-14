@@ -1,4 +1,5 @@
 import { imageIdFromUrl, imagePath, imageUrl } from "./media";
+import { assertArticleBody } from "./bodyPolicy";
 const allowedTags = new Set([
   "p",
   "br",
@@ -44,7 +45,7 @@ const blocked = new Set([
 
 // Inert parsing first. Only manifest-owned, authenticated editorial image URLs enter the editor.
 export function articleRichHtml(html: string, allowed: readonly string[], display = false): string {
-  if (html.length > 20000) throw new RangeError("Article body exceeds its bound.");
+  assertArticleBody(html, true);
   const source = document.createElement("template"),
     output = document.createElement("template");
   source.innerHTML = html;
@@ -94,7 +95,7 @@ export function articleRichHtml(html: string, allowed: readonly string[], displa
   };
   source.content.childNodes.forEach((node) => copy(node, output.content));
   const result = output.innerHTML;
-  if (result.length > 20000) throw new RangeError("Article body exceeds its bound.");
+  assertArticleBody(result, display);
   return result;
 }
 export function articleImageIds(html: string): string[] {

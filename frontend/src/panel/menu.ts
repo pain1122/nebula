@@ -1,5 +1,9 @@
 import { manifestRouteHref, visibleManifestNavigation, type ManifestActor } from "../core";
+import { educationSection, educationSections } from "../modules/checkupino/education/sections";
 import { adminProductRegistry } from "./registry";
+
+const questionnaireCreatePath = "/questionnaires/0";
+const intakeEditorLink = questionnaireCreatePath + "?type=intake";
 
 export interface ProductAdminMenuItem {
   readonly active?: boolean;
@@ -45,6 +49,23 @@ export const createProductAdminMenuItems = (
     });
   }
 
+  const adminQuestionnaires = productItems.find((item) => item.id === "questionnaires");
+  if (adminQuestionnaires)
+    productItems.push(
+      {
+        ...adminQuestionnaires,
+        id: "questionnaire-create",
+        label: "adminManage.create",
+        link: questionnaireCreatePath,
+      },
+      {
+        ...adminQuestionnaires,
+        id: "questionnaire-intake-create",
+        label: "intake.create",
+        link: intakeEditorLink,
+      },
+    );
+
   const questionnaire = productItems.find((item) => item.id === "patient-questionnaire");
   if (questionnaire)
     productItems.push({
@@ -74,6 +95,8 @@ export const createProductAdminMenuItems = (
       icon: "ri-survey-line",
       ids: [
         "questionnaires",
+        "questionnaire-create",
+        "questionnaire-intake-create",
         "questionnaire-submissions",
         "patient-questionnaire",
         "patient-submissions",
@@ -102,6 +125,12 @@ export const createProductAdminMenuItems = (
         "patient-articles",
         "recommendation-rules",
       ],
+    },
+    {
+      id: "education",
+      label: "education.title",
+      icon: "ri-book-open-line",
+      ids: educationSections.map(({ key }) => `patient-education-${key}`),
     },
     {
       id: "settings",
@@ -156,12 +185,22 @@ export const productMenuLinkActive = (
 ) => {
   if (!link) return false;
   const [path, query] = link.split("?");
+  const questionnaireCreate = pathname === questionnaireCreatePath;
+  const intakeEditor = questionnaireCreate && new URLSearchParams(search).get("type") === "intake";
+  if (link === intakeEditorLink) return intakeEditor;
+  if (link === questionnaireCreatePath) return questionnaireCreate && !intakeEditor;
+  if (path === "/questionnaires" && questionnaireCreate) return false;
   if (path === "/articles" && pathname === "/articles/new") return false;
   if (path === "/my/questionnaire") {
     if (pathname !== path) return false;
     const params = new URLSearchParams(search);
     const history = params.get("view") === "submissions" || params.has("submission");
     return query ? history : !history;
+  }
+  if (path?.startsWith("/my/education/") && pathname.startsWith("/my/education/articles/")) {
+    const section =
+      educationSection(new URLSearchParams(search).get("section")) ?? educationSections[0];
+    return path === `/my/education/${section.key}`;
   }
   return pathname === path || (path !== "/" && pathname.startsWith(path + "/"));
 };

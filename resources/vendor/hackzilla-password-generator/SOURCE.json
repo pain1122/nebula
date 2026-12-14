@@ -1,0 +1,8 @@
+{
+  "package": "hackzilla/password-generator",
+  "version": "1.7.0",
+  "commit": "743c8493d2c33ebf9496a1c3c248efeb568fe134",
+  "repository": "https://github.com/hackzilla/password-generator",
+  "license": "MIT",
+  "installation": "The unmodified pronounceable generator and its dependencies from the 10020 project."
+}

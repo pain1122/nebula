@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Card, CardBody, CardHeader, Col, Row } from "reactstrap";
+import { SolarDateInput } from "../../modules/checkupino/forms";
 import {
   healthProfile,
   readHealth,
@@ -19,7 +20,6 @@ import {
   useClinicalRead,
   useClinicalWrite,
 } from "../../modules/checkupino/profiles/useClinicalWrite";
-import { RecentPasswordDialog } from "../../modules/checkupino/overlays";
 import {
   formatProductDate,
   formatProductNumber,
@@ -27,6 +27,9 @@ import {
   normalizeProductLocale,
 } from "../../modules/checkupino/preferences/localization";
 import HealthTaxonomy from "./HealthTaxonomy";
+
+const statusFields = (gender: HealthFacts["gender"]) =>
+  gender === "female" ? (["pregnancy", ...lifestyleCodes] as const) : lifestyleCodes;
 
 function HealthSummary({ profile }: { readonly profile: HealthProfile }) {
   const { t, i18n } = useTranslation(),
@@ -36,21 +39,29 @@ function HealthSummary({ profile }: { readonly profile: HealthProfile }) {
     <div className="card bg-light border-0">
       <CardBody>
         <h5>{t("health.summary")}</h5>
-        <dl>
-          <dt>{t("health.birth_date")}</dt>
-          <dd>
-            {profile.facts.birth_date
-              ? formatProductDate(profile.facts.birth_date, locale)
-              : answer(null)}
-          </dd>
-          <dt>{t("health.age")}</dt>
-          <dd>{profile.age === null ? answer(null) : formatProductNumber(profile.age, locale)}</dd>
-          <dt>{t("health.gender")}</dt>
-          <dd>{answer(profile.facts.gender)}</dd>
+        <dl className="row row-cols-2 row-cols-lg-4 row-cols-xxl-6 g-3">
+          <div className="col text-break">
+            <dt>{t("health.birth_date")}</dt>
+            <dd>
+              {profile.facts.birth_date
+                ? formatProductDate(profile.facts.birth_date, locale)
+                : answer(null)}
+            </dd>
+          </div>
+          <div className="col text-break">
+            <dt>{t("health.age")}</dt>
+            <dd>
+              {profile.age === null ? answer(null) : formatProductNumber(profile.age, locale)}
+            </dd>
+          </div>
+          <div className="col text-break">
+            <dt>{t("health.gender")}</dt>
+            <dd>{answer(profile.facts.gender)}</dd>
+          </div>
           {(["weight", "height"] as const).map((metric) => {
             const item = profile.measurements[metric];
             return (
-              <div key={metric}>
+              <div className="col text-break" key={metric}>
                 <dt>{t(`health.${metric}`)}</dt>
                 <dd>
                   {item ? (
@@ -68,12 +79,16 @@ function HealthSummary({ profile }: { readonly profile: HealthProfile }) {
               </div>
             );
           })}
-          <dt>{t("health.bmi")}</dt>
-          <dd>{profile.bmi === null ? answer(null) : formatProductNumber(profile.bmi, locale)}</dd>
+          <div className="col text-break">
+            <dt>{t("health.bmi")}</dt>
+            <dd>
+              {profile.bmi === null ? answer(null) : formatProductNumber(profile.bmi, locale)}
+            </dd>
+          </div>
           {(["conditions", "allergies"] as const).map((kind) => {
             const selected = profile.facts[kind];
             return (
-              <div key={kind}>
+              <div className="col text-break" key={kind}>
                 <dt>{t(`health.${kind}`)}</dt>
                 <dd>
                   {selected?.status === "yes" ? (
@@ -98,8 +113,8 @@ function HealthSummary({ profile }: { readonly profile: HealthProfile }) {
               </div>
             );
           })}
-          {lifestyleCodes.map((code) => (
-            <div key={code}>
+          {statusFields(profile.facts.gender).map((code) => (
+            <div className="col text-break" key={code}>
               <dt>{t(`health.${code}`)}</dt>
               <dd>{answer(profile.facts[code])}</dd>
             </div>
@@ -116,14 +131,21 @@ function HealthEditor({
   onCancel,
   onSaved,
   onRefresh,
+  onBusyChange,
 }: {
   readonly profile: HealthProfile;
   readonly onCancel: () => void;
   readonly onSaved: () => void;
   readonly onRefresh: () => void;
+  readonly onBusyChange?: (busy: boolean) => void;
 }) {
-  const { t, i18n } = useTranslation(),
-    write = useClinicalWrite("patient-health");
+  const { t, i18n } = useTranslation();
+  const locale = normalizeProductLocale(i18n.resolvedLanguage);
+  const write = useClinicalWrite("patient-health", { confirmPassword: false });
+  useEffect(() => {
+    onBusyChange?.(write.busy);
+    return () => onBusyChange?.(false);
+  }, [write.busy, onBusyChange]);
   const [draft, setDraft] = useState<HealthFacts>(() => ({ ...profile.facts }));
   const [measurements, setMeasurements] = useState<Record<HealthMetric, MeasurementDraft>>(() => ({
     weight: profile.measurements.weight ? { ...profile.measurements.weight } : null,
@@ -181,15 +203,14 @@ function HealthEditor({
           <Row className="g-3 mb-3">
             <Col md={6}>
               <label className="form-label" htmlFor="health-birth">
-                {t("health.birthGregorian")}
+                {t("health.birthSolar")}
               </label>
-              <input
+              <SolarDateInput
                 id="health-birth"
-                className="form-control"
-                type="date"
+                locale={locale}
                 min="1900-01-01"
                 value={draft.birth_date ?? ""}
-                onChange={(e) => setDraft((v) => ({ ...v, birth_date: e.target.value || null }))}
+                onValueChange={(date) => setDraft((v) => ({ ...v, birth_date: date || null }))}
               />
             </Col>
             <Col md={6}>
@@ -234,16 +255,15 @@ function HealthEditor({
                     onChange={(e) => setMeasurement(metric, "value", e.target.value)}
                   />
                   <label className="form-label" htmlFor={`health-${metric}-date`}>
-                    {t("health.measuredGregorian")}
+                    {t("health.measuredSolar")}
                   </label>
-                  <input
+                  <SolarDateInput
                     id={`health-${metric}-date`}
-                    className="form-control"
-                    type="date"
+                    locale={locale}
                     min="1900-01-01"
                     required={!!measurements[metric]}
                     value={measurements[metric]?.measured_on ?? ""}
-                    onChange={(e) => setMeasurement(metric, "measured_on", e.target.value)}
+                    onValueChange={(date) => setMeasurement(metric, "measured_on", date)}
                   />
                   <button
                     type="button"
@@ -267,7 +287,7 @@ function HealthEditor({
             />
           ))}
           <Row className="g-3 mb-3">
-            {lifestyleCodes.map((code) => (
+            {statusFields(draft.gender).map((code) => (
               <Col md={6} key={code}>
                 <label className="form-label" htmlFor={`health-${code}`}>
                   {t(`health.${code}`)}
@@ -329,17 +349,19 @@ function HealthEditor({
           )}
         </div>
       </form>
-      <RecentPasswordDialog
-        locale={normalizeProductLocale(i18n.resolvedLanguage)}
-        onCancel={write.password.cancel}
-        onSubmit={write.password.submit}
-        request={write.password.request}
-      />
     </>
   );
 }
 
-export default function PatientHealth({ ownerId }: { readonly ownerId: string }) {
+export default function PatientHealth({
+  ownerId,
+  onBusyChange,
+  onSaved,
+}: {
+  readonly ownerId: string;
+  readonly onBusyChange?: (busy: boolean) => void;
+  readonly onSaved?: () => void;
+}) {
   const { t, i18n } = useTranslation(),
     locale = normalizeProductLocale(i18n.resolvedLanguage);
   const read = useClinicalRead("/api/my/health-profile", healthProfile);
@@ -385,16 +407,18 @@ export default function PatientHealth({ ownerId }: { readonly ownerId: string })
           <output>{t("adminReservations.loading")}</output>
         ) : (
           <Row>
-            <Col lg={8}>
+            <Col xs={12} className="order-1 order-lg-2">
               {editing ? (
                 <HealthEditor
                   key={profile.revision}
                   profile={profile}
                   onCancel={() => setEditing(false)}
+                  onBusyChange={onBusyChange}
                   onRefresh={refresh}
                   onSaved={() => {
                     setSaved(true);
                     refresh();
+                    onSaved?.();
                   }}
                 />
               ) : (
@@ -429,7 +453,7 @@ export default function PatientHealth({ ownerId }: { readonly ownerId: string })
                 </>
               )}
             </Col>
-            <Col lg={4}>
+            <Col xs={12} className="order-2 order-lg-1">
               <HealthSummary profile={profile} />
             </Col>
           </Row>

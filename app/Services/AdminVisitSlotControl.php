@@ -42,18 +42,19 @@ class AdminVisitSlotControl
         $input = $request->except(['_token', '_method']);
         $extra = ['expected_revision' => ['required', 'string', 'regex:/\A[a-f0-9]{64}\z/'],
             'preview_expires_at' => ['required', 'integer', 'min:1'],
-            'reason' => ['required', 'string', 'max:1000'], 'confirmed' => ['required', 'accepted'],
+            'reason' => ['required_unless:scope,slot', 'nullable', 'string', 'max:1000'], 'confirmed' => ['required', 'accepted'],
             'price' => ['sometimes', 'required', 'integer', 'min:0', 'max:9007199254740991'],
             'is_active' => ['sometimes', 'required', 'boolean']];
         $data = $this->input($input, $extra);
         if (! array_key_exists('price', $data) && ! array_key_exists('is_active', $data)) {
             throw ValidationException::withMessages(['changes' => 'Choose price or enabled state.']);
         }
-        if (trim($data['reason']) === '') {
+        $reason = isset($data['reason']) ? trim($data['reason']) : null;
+        if ($data['scope'] !== 'slot' && ($reason === null || $reason === '')) {
             throw ValidationException::withMessages(['reason' => 'A reason is required.']);
         }
 
-        return DB::transaction(function () use ($request, $workplaceId, $initial, $data) {
+        return DB::transaction(function () use ($request, $workplaceId, $initial, $data, $reason) {
             $actor = $this->actor($request->user(), true);
             $this->sameAuthority($initial, $actor);
             $expires = (int) $data['preview_expires_at'];
@@ -89,7 +90,7 @@ class AdminVisitSlotControl
             app(AuditLogger::class)->log(request: $request, actor: $actor,
                 action: 'admin.visit_slots.controlled', subject: DoctorWorkplace::findOrFail($workplaceId), riskLevel: 'high',
                 before: ['selection' => $state['selection'], 'slots' => $before],
-                after: ['selection' => $state['selection'], 'slots' => $after], reason: trim($data['reason']));
+                after: ['selection' => $state['selection'], 'slots' => $after], reason: $reason);
             $this->sameAuthority($actor, $this->actor($request->user(), true));
 
             return ['workplace_id' => $workplaceId, 'changed_slot_public_ids' => array_column($after, 'public_id')];

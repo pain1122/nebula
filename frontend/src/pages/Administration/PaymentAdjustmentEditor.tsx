@@ -66,6 +66,7 @@ export default function PaymentAdjustmentEditor({
     <ActionDialog
       target={{
         title: t("payment.control.title"),
+        reasonRequired: true,
         path: adjustmentPath(initial.public_id),
         method: "POST",
         body: {

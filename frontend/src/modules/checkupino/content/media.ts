@@ -4,7 +4,9 @@ import {
   articleMediaImagePath,
   articleMediaImageUrl,
   articleMediaImageId,
+  articleSourceThumbnailUrl,
 } from "../api/transport";
+import type { Article } from "./api";
 
 const id = z.string().regex(/^[0-7][0-9a-hjkmnp-tv-z]{25}$/);
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
@@ -68,6 +70,25 @@ export const uploadContextSchema = z.object({
 export const imagePath = articleMediaImagePath;
 export const imageUrl = articleMediaImageUrl;
 export const imageIdFromUrl = articleMediaImageId;
+export function sourceThumbnail(
+  article?: Pick<Article, "id" | "source_thumbnail_id" | "source_thumbnail_sizes"> | null,
+) {
+  if (!article?.source_thumbnail_id) return undefined;
+  const url = (id: string) => articleSourceThumbnailUrl(article.id, id);
+  const src = url(article.source_thumbnail_id);
+  const size = article.source_thumbnail_sizes;
+  return {
+    src,
+    width: size?.width,
+    height: size?.height,
+    srcSet: size?.variants.length
+      ? [
+          ...size.variants.map((variant) => url(variant.id) + " " + variant.width + "w"),
+          src + " " + size.width + "w",
+        ].join(", ")
+      : undefined,
+  };
+}
 export const mediaData = (wire: unknown) =>
   z.object({ success: z.literal(true), data: z.unknown() }).parse(wire).data;
 export const uploadImage = async (

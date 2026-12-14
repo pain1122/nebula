@@ -43,8 +43,7 @@ class PatientHealthProfileTest extends TestCase
     private function signIn(?User $actor = null): User
     {
         $actor ??= User::factory()->patient()->create();
-        $this->actingAs($actor)->withHeader('Origin', 'http://localhost:3000')->withHeader('Referer', 'http://localhost:3000')
-            ->withSession(['auth.password_confirmed_at' => time()]);
+        $this->actingAs($actor)->withHeader('Origin', 'http://localhost:3000')->withHeader('Referer', 'http://localhost:3000');
 
         return $actor;
     }
@@ -138,6 +137,24 @@ class PatientHealthProfileTest extends TestCase
         $this->assertSame('yes', PatientHealthSnapshot::orderBy('id')->firstOrFail()->payload['facts']['family_history']['value']);
     }
 
+    public function test_pregnancy_requires_female_gender_and_earlier_answers_remain_in_history(): void
+    {
+        $this->signIn();
+        $this->putJson('/api/my/health-profile', $this->body(['pregnancy' => 'yes']))->assertUnprocessable();
+        $this->putJson('/api/my/health-profile', $this->body(['gender' => 'female', 'pregnancy' => 'yes']))
+            ->assertOk()->assertJsonPath('data.facts.pregnancy', 'yes');
+        $this->putJson('/api/my/health-profile', $this->body(['pregnancy' => 'unknown']))
+            ->assertOk()->assertJsonPath('data.facts.pregnancy', 'unknown');
+        $this->putJson('/api/my/health-profile', $this->body(['gender' => 'male', 'pregnancy' => 'no']))->assertUnprocessable();
+        $this->putJson('/api/my/health-profile', $this->body(['gender' => null]))
+            ->assertOk()->assertJsonMissingPath('data.facts.pregnancy')->assertJsonMissingPath('data.provenance.pregnancy');
+        $this->travel(61)->seconds();
+        $this->putJson('/api/my/health-profile', $this->body(['gender' => 'female']))
+            ->assertOk()->assertJsonMissingPath('data.facts.pregnancy');
+        $this->assertDatabaseCount('patient_health_snapshots', 4);
+        $this->assertSame('yes', PatientHealthSnapshot::orderBy('version')->firstOrFail()->payload['facts']['pregnancy']['value']);
+    }
+
     public function test_dates_quantity_units_and_child_bmi_have_no_clinical_classification(): void
     {
         $this->travelTo(\Carbon\CarbonImmutable::parse('2026-10-22 12:00:00', 'Asia/Tehran'));
@@ -183,9 +200,10 @@ class PatientHealthProfileTest extends TestCase
         $this->assertDatabaseCount('patient_biometric_observations', 0);
     }
 
-    public function test_other_roles_stale_authority_recent_password_and_activation_gate(): void
+    public function test_active_patients_can_save_without_a_recent_password_confirmation(): void
     {
         $this->getJson('/api/my/health-profile')->assertUnauthorized();
+        $this->putJson('/api/my/health-profile', [])->assertUnauthorized();
         foreach (['doctor', 'admin', 'root-admin'] as $role) {
             $actor = User::factory()->create();
             $actor->assignRole($role);
@@ -195,13 +213,16 @@ class PatientHealthProfileTest extends TestCase
         }
         $actor = $this->signIn();
         $body = $this->body(['gender' => 'female']);
-        $this->withSession(['auth.password_confirmed_at' => 0])->putJson('/api/my/health-profile', $body)->assertStatus(423);
+        $this->withSession(['auth.password_confirmed_at' => 0])->putJson('/api/my/health-profile', $body)
+            ->assertOk()->assertJsonPath('data.facts.gender', 'female');
         $this->signIn($actor);
         $actor->assignRole('admin');
         $this->getJson('/api/my/health-profile')->assertForbidden();
+        $this->putJson('/api/my/health-profile', $body)->assertForbidden();
         $actor->removeRole('admin');
         $actor->forceFill(['account_state' => 'suspended'])->save();
         $this->getJson('/api/my/health-profile')->assertForbidden();
+        $this->putJson('/api/my/health-profile', $body)->assertForbidden();
         $actor->forceFill(['account_state' => 'active'])->save();
         config(['patient_health.enabled' => false]);
         $this->getJson('/api/my/health-profile')->assertStatus(503);

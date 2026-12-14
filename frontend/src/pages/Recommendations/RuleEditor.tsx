@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import { useContent } from "../Administration/content/Shared";
 import { localizedText, parsePage, validateArticle } from "../../modules/checkupino/content/api";
 import {
-  ruleBoard,
   ruleDetail,
   ruleRequest,
   mutationReceipt,
@@ -45,16 +44,12 @@ export default function RuleEditor({
 }) {
   const { t, i18n } = useTranslation();
   const [slug, setSlug] = useState(detail?.slug ?? "");
+  const [enabled, setEnabled] = useState(detail?.enabled ?? false);
   const [content, setContent] = useState<RuleContent>(() =>
     detail
       ? {
-          definition: detail.working.definition,
-          translations: detail.working.translations,
-          population: detail.working.population,
-          limitations: detail.working.limitations,
-          sources: detail.working.sources,
-          targets: detail.working.targets.map((target) => target.id),
-          priority: detail.working.priority,
+          ...detail.content,
+          targets: detail.content.targets.map((target) => target.id),
         }
       : blank(),
   );
@@ -87,21 +82,17 @@ export default function RuleEditor({
       setError(true);
       return;
     }
-    const expected = detail?.contexts.save ?? board.create_revision;
-    if (!expected) return;
+    const expected = detail ? String(detail.revision) : "";
     void write.run(
       async (signal) => {
-        const fresh = detail
-          ? await ruleRequest(
-              "GET",
-              `/api/admin/recommendation-rules/${detail.id}`,
-              ruleDetail,
-              signal,
-            )
-          : await ruleRequest("GET", "/api/admin/recommendation-rules", ruleBoard, signal);
-        return {
-          revision: "contexts" in fresh ? fresh.contexts.save : (fresh.create_revision ?? ""),
-        };
+        if (!detail) return { revision: "" };
+        const fresh = await ruleRequest(
+          "GET",
+          `/api/admin/recommendation-rules/${detail.id}`,
+          ruleDetail,
+          signal,
+        );
+        return { revision: String(fresh.revision) };
       },
       expected,
       (signal) =>
@@ -110,7 +101,13 @@ export default function RuleEditor({
           `/api/admin/recommendation-rules${detail ? `/${detail.id}` : ""}`,
           mutationReceipt,
           signal,
-          { expected_revision: expected, action_key: crypto.randomUUID(), slug, content },
+          {
+            action_key: crypto.randomUUID(),
+            slug,
+            enabled,
+            content,
+            ...(detail ? { expected_revision: detail.revision } : {}),
+          },
         ),
       (receipt) => accepted(receipt.id),
     );
@@ -328,7 +325,6 @@ export default function RuleEditor({
                   minLength={3}
                   maxLength={160}
                   required
-                  readOnly={detail?.published_version != null}
                   value={slug}
                   onChange={(event) => setSlug(event.target.value)}
                 />
@@ -345,7 +341,15 @@ export default function RuleEditor({
                   value={content.priority}
                   onChange={(event) => update("priority", Number(event.target.value))}
                 />
-                <p className="small text-muted">{t("recommendationRules.draftHint")}</p>
+                <label className="form-check form-switch mb-3">
+                  <input
+                    className="form-check-input"
+                    type="checkbox"
+                    checked={enabled}
+                    onChange={(event) => setEnabled(event.target.checked)}
+                  />
+                  <span className="form-check-label">{t("recommendationRules.enableRule")}</span>
+                </label>
                 <div className="d-flex flex-wrap gap-2">
                   <button className="btn btn-primary" type="submit">
                     {t("recommendationRules.save")}

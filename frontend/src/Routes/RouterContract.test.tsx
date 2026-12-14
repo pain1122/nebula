@@ -15,6 +15,9 @@ const { authState } = vi.hoisted(() => ({
 vi.mock("../Components/Hooks/UserHooks", () => ({
   useProfile: () => ({ loading: false, userProfile: authState.profile }),
 }));
+vi.mock("./PatientAssessmentGate", () => ({
+  default: ({ children }: PropsWithChildren) => <>{children}</>,
+}));
 
 vi.mock("../Layouts/NonAuthLayout", () => ({
   default: ({ children }: PropsWithChildren) => <>{children}</>,
@@ -26,6 +29,9 @@ vi.mock("../Layouts/index", () => ({
 
 vi.mock("../pages/Authentication/Login", () => ({
   default: () => <p>canonical login</p>,
+}));
+vi.mock("../pages/Authentication/Register", () => ({
+  default: () => <p>patient registration</p>,
 }));
 
 vi.mock("../pages/DashboardEcommerce", () => ({
@@ -102,8 +108,15 @@ const renderPath = (path: string, roles: RoleName[] | null) => {
 
 describe("canonical /panel router contract", () => {
   it("registers relative login, home, users, toolbox, and fallback paths", () => {
-    expect(publicRoutes.map((route) => route.path)).toEqual(["login"]);
+    expect(publicRoutes.map((route) => route.path)).toEqual([
+      "login",
+      "register",
+      "patient-access",
+    ]);
     expect(authProtectedRoutes.map((route) => route.path)).toEqual([
+      "recommendation-rules",
+      "recommendation-rules/new",
+      "recommendation-rules/:ruleId",
       "articles",
       "articles/new",
       "articles/:articleId",
@@ -142,6 +155,16 @@ describe("canonical /panel router contract", () => {
       "upload-limits",
       "settings/general",
       "book",
+      "my/articles",
+      "my/articles/:articleId",
+      "my/education/pedu",
+      "my/education/followup",
+      "my/education/discharge",
+      "my/education/age-and-gender",
+      "my/education/selfcare",
+      "my/education/human-body",
+      "my/education/health-calendar",
+      "my/education/articles/:articleId",
       "my/reservations",
       "my/questionnaire",
       "doctor/reservations",
@@ -274,7 +297,12 @@ describe("canonical /panel router contract", () => {
     expect(screen.queryByText("root upload limits")).not.toBeInTheDocument();
   });
 
-  it.each(["/panel/dashboard", "/panel/register", "/panel/unknown"])(
+  it("opens a direct registration URL for a signed-out visitor", async () => {
+    renderPath("/panel/register", null);
+    expect(await screen.findByText("patient registration")).toBeInTheDocument();
+  });
+
+  it.each(["/panel/dashboard", "/panel/unknown"])(
     "sends removed or unknown authenticated path %s to the canonical home",
     async (path) => {
       renderPath(path, ["admin"]);

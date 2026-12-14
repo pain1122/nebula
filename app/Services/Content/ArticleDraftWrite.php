@@ -5,6 +5,8 @@ namespace App\Services\Content;
 use App\Models\Article;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Content\Import\ArticleImport;
+use App\Services\Content\Import\ArticleImportPackage;
 use App\Services\Health\HealthCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,13 +17,16 @@ use Illuminate\Support\Str;
 final class ArticleDraftWrite
 {
     public function __construct(private readonly ArticleContent $content, private readonly ArticleSnapshots $snapshots,
-        private readonly ArticleAdministrationRead $reader, private readonly AuditLogger $audit) {}
+        private readonly ArticleAdministrationRead $reader, private readonly AuditLogger $audit,
+        private readonly ArticleImportPackage $importPackage, private readonly ArticleImport $import) {}
 
     public function context(Request $request, ?string $id): array
     {
-        abort_if($request->query(), 422);
+        $query = $request->query();
+        abort_if($query !== [] && $id !== null, 422);
+        $selection = $query === [] ? null : $this->importPackage->select($request, $query, 'post');
 
-        return DB::transaction(function () use ($request, $id) {
+        return DB::transaction(function () use ($request, $id, $selection) {
             [$state, $actor, $row, $current] = $this->locked($request, $id);
 
             return ['id' => $current['id'] ?? null, 'current' => $current,
@@ -35,8 +40,9 @@ final class ArticleDraftWrite
                     && ArticleDuePublisher::available(),
                 'can_create' => $row === null, 'can_update' => $row !== null && $row->archived_at === null,
                 'can_edit_slug' => $row === null || ($row->archived_at === null && $row->published_version === null),
-                'limits' => ['title' => 200, 'summary' => 1000, 'body_utf16_units' => 20000, 'body_utf8_bytes' => 80000,
-                    'taxonomy' => 30, 'health_references' => 30, 'source_links' => 20, 'reason' => 1000, 'json_bytes' => 1048576]];
+                'limits' => ['title' => 200, 'summary' => 1000, ...$this->content->bodyLimits(),
+                    'taxonomy' => 30, 'health_references' => 30, 'source_links' => 20, 'reason' => 1000]]
+                + ($selection === null ? [] : ['import' => $this->import->context($selection, (int) $state->revision, $actor)]);
         });
     }
 
@@ -44,9 +50,12 @@ final class ArticleDraftWrite
     {
         abort_if($request->query(), 422);
         // Read the original JSON so global trimming cannot hide invalid control bytes.
-        abort_unless($request->isJson() && strlen($request->getContent()) <= 1048576, 422);
+        abort_unless($request->isJson() && strlen($request->getContent()) <= ArticleBodyPolicy::MAX_JSON_BYTES, 422);
         $input = json_decode($request->getContent(), true, 20);
         abort_unless(is_array($input) && ! array_is_list($input), 422);
+        [$input, $importSelection] = $this->importPackage->input($request, $input, 'post', $id === null);
+        abort_if($importSelection !== null && strlen(json_encode($input, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR))
+            > ArticleBodyPolicy::MAX_JSON_BYTES, 422);
         $rules = ['expected_revision' => 'required|string|regex:/\A[a-f0-9]{64}\z/', 'confirmed' => 'sometimes|accepted',
             'reason' => 'sometimes|string|max:1000', 'slug' => 'required|string|regex:/\A[a-z0-9][a-z0-9-]{1,158}[a-z0-9]\z/',
             'translations' => 'sometimes|array:en,fa', 'health_references' => 'sometimes|array|max:30', 'source_links' => 'sometimes|array|max:20',
@@ -79,10 +88,18 @@ final class ArticleDraftWrite
         usort($selected, fn ($a, $b) => strcmp($a['id'], $b['id']));
 
         // No automatic transaction replay; uncertain delivery requires a fresh context/read.
-        return DB::transaction(function () use ($request, $id, $data, $reason, $selected) {
+        return DB::transaction(function () use ($request, $id, $data, $reason, $selected, $importSelection) {
             [$state, $actor, $row, $before] = $this->locked($request, $id);
             abort_unless(hash_equals($this->revision($state, $actor, $before), $data['expected_revision']), 409);
             abort_if($row !== null && $row->archived_at !== null, 409);
+            $attempt = $importSelection === null ? null : $this->import->begin($importSelection, (int) $state->revision, $actor);
+            if ($attempt !== null) {
+                if ($attempt['replayed']) {
+                    return $this->reader->read($request, 'article', $attempt['target']['public_id'])['data'] + ['import' => $attempt];
+                }
+                $selected = $attempt['terms'];
+                usort($selected, fn ($a, $b) => strcmp($a['id'], $b['id']));
+            }
             $contentInput = array_intersect_key($data, array_flip(['translations', 'health_references', 'source_links', 'presentation']));
             $hasMedia = ($data['presentation']['thumbnail'] ?? null) !== null || ($data['presentation']['inline'] ?? []) !== [];
             if ($hasMedia) {
@@ -130,8 +147,12 @@ final class ArticleDraftWrite
             $subject = new Article;
             $subject->setRawAttributes((array) $stored, true);
             $subject->exists = true;
-            $this->audit->log($request, $actor, $row === null ? 'admin.article.created' : 'admin.article.draft_saved', $subject, 'high',
-                $before === null ? null : $this->auditSnapshot($before), $this->auditSnapshot($after), reason: trim($reason));
+            $audit = $this->audit->log($request, $actor, $row === null ? 'admin.article.created' : 'admin.article.draft_saved', $subject, 'high',
+                $before === null ? null : $this->auditSnapshot($before), $this->auditSnapshot($after),
+                batchId: $attempt['run_id'] ?? null, reason: trim($reason));
+            if ($attempt !== null) {
+                return $after + ['import' => $this->import->complete($importSelection, $attempt['run_id'], (int) $articleId, $audit)];
+            }
 
             return app(ArticleComposer::class)->finish($request, $after, $data['intent'] ?? 'draft', trim($reason));
         });

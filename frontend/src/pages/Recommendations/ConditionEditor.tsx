@@ -1,11 +1,18 @@
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
-import type { ConditionNode, RuleBoard } from "../../modules/checkupino/recommendations/api";
+import {
+  MAX_ASSESSMENT_SCORE,
+  type ConditionNode,
+  type RuleBoard,
+} from "../../modules/checkupino/recommendations/api";
+import { recommendationAnswerFields } from "../../modules/checkupino/profiles/health";
 import { normalizeNumericInput } from "../../modules/checkupino/preferences/localization";
 
 const fields = [
+  "assessment_score",
   "age_years",
   "gender",
+  "pregnancy",
   "weight_kg",
   "height_cm",
   "bmi",
@@ -97,14 +104,22 @@ export default function ConditionEditor({
       </fieldset>
     );
   }
-  const numeric = ["age_years", "weight_kg", "height_cm", "bmi"].includes(node.field);
+  const score = node.field === "assessment_score";
+  const numeric = score || ["age_years", "weight_kg", "height_cm", "bmi"].includes(node.field);
+  const canConfirm = recommendationAnswerFields.some((field) => field === node.field);
   const coded = ["conditions", "allergies"].includes(node.field);
-  const operators = numeric
-    ? ["eq", "lt", "lte", "gt", "gte", "between"]
-    : coded
-      ? ["contains", "reported_none"]
-      : ["eq"];
+  const operators = score
+    ? ["gte"]
+    : numeric
+      ? ["eq", "lt", "lte", "gt", "gte", "between"]
+      : coded
+        ? ["contains", "reported_none"]
+        : ["eq"];
   const changeField = (field: string) => {
+    if (field === "assessment_score") {
+      onChange({ field, operator: "gte", value: "", max_age_days: null });
+      return;
+    }
     const next = {
       field,
       operator: ["conditions", "allergies"].includes(field) ? "contains" : "eq",
@@ -122,7 +137,7 @@ export default function ConditionEditor({
   const setValue = (raw: string, index: number) => {
     const normalized = normalizeNumericInput(raw);
     const next =
-      node.field === "age_years" && normalized !== ""
+      (node.field === "age_years" && normalized !== "") || (score && /^-?\d+$/.test(normalized))
         ? Number(normalized)
         : numeric
           ? normalized
@@ -162,6 +177,7 @@ export default function ConditionEditor({
           id={`${uid}-operator`}
           className="form-select"
           value={node.operator}
+          disabled={score}
           onChange={(event) => {
             const operator = event.target.value;
             const next = { ...node, operator };
@@ -180,7 +196,7 @@ export default function ConditionEditor({
       {node.operator !== "reported_none" && (
         <div className="col-md-5">
           <label className="form-label" htmlFor={`${uid}-value`}>
-            {t("recommendationRules.value")}
+            {t(score ? "recommendationRules.assessmentMinimumScore" : "recommendationRules.value")}
             {node.unit ? ` (${node.unit})` : ""}
           </label>
           {numeric ? (
@@ -189,9 +205,16 @@ export default function ConditionEditor({
                 <input
                   key={index}
                   id={`${uid}-value${index ? "-upper" : ""}`}
-                  aria-label={t(index ? "recommendationRules.upper" : "recommendationRules.value")}
+                  aria-label={t(
+                    score
+                      ? "recommendationRules.assessmentMinimumScore"
+                      : index
+                        ? "recommendationRules.upper"
+                        : "recommendationRules.value",
+                  )}
                   className="form-control"
-                  inputMode="decimal"
+                  inputMode={score ? "numeric" : "decimal"}
+                  maxLength={score ? String(MAX_ASSESSMENT_SCORE).length + 1 : undefined}
                   required
                   value={value(index) ?? ""}
                   onChange={(event) => setValue(event.target.value, index)}
@@ -228,7 +251,18 @@ export default function ConditionEditor({
           )}
         </div>
       )}
-      <div className="col-md-6">
+      {score && node.fallback && (
+        <details className="col-12">
+          <summary className="mb-2">{t("recommendationRules.previousAssessmentCondition")}</summary>
+          <ConditionEditor
+            node={node.fallback}
+            catalog={catalog}
+            depth={depth + 1}
+            onChange={(fallback) => onChange({ ...node, fallback })}
+          />
+        </details>
+      )}
+      <div className="col-md-6" hidden={score}>
         <label className="form-label" htmlFor={`${uid}-age`}>
           {t("recommendationRules.freshness")}
         </label>
@@ -263,6 +297,23 @@ export default function ConditionEditor({
               }
             />
             <span className="form-check-label">{t("recommendationRules.noExpiry")}</span>
+          </label>
+        )}
+        {canConfirm && (
+          <label className="form-check mt-2">
+            <input
+              type="checkbox"
+              className="form-check-input"
+              checked={node.confirm_answers === true}
+              onChange={(event) =>
+                onChange({
+                  ...node,
+                  confirm_answers: event.target.checked ? true : undefined,
+                  max_age_days: event.target.checked ? null : NaN,
+                })
+              }
+            />
+            <span className="form-check-label">{t("recommendationRules.confirmationMode")}</span>
           </label>
         )}
       </div>

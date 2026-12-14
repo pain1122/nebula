@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
+use SensitiveParameter;
 
 class AdminIdentityService
 {
@@ -21,7 +22,7 @@ class AdminIdentityService
         User $actor,
         array $attributes,
         string $role,
-        string $password,
+        #[SensitiveParameter] string $password,
         ?string $reason,
     ): User {
         $touchesAdminIdentity = $role === UserRole::Admin->value;
@@ -89,7 +90,7 @@ class AdminIdentityService
             Gate::forUser($actor)->authorize('updateAdminIdentity', $target);
         }
 
-        $reason = $this->normalizeReason($reason, true);
+        $reason = $this->normalizeReason($reason, false);
 
         return DB::transaction(function () use ($request, $actor, $target, $attributes, $role, $reason, $expectedRevision): User {
             $actor = User::query()->lockForUpdate()->findOrFail($actor->id);
@@ -99,11 +100,17 @@ class AdminIdentityService
             $profiles = app(PanelProfileService::class);
             $profiles->authorize($actor, $lockedTarget, true);
             abort_unless(hash_equals($profiles->revision($lockedTarget), $expectedRevision), 409, 'Refresh the profile before editing.');
+            if ($lockedTarget->hasRole(UserRole::Patient->value) && $role !== UserRole::Patient->value) {
+                throw ValidationException::withMessages(['role' => 'A patient account must keep its patient role.']);
+            }
             $touchesAdminIdentity = $lockedTarget->hasAnyRole(UserRole::adminPanelValues())
                 || $role === UserRole::Admin->value;
 
             if ($touchesAdminIdentity) {
                 Gate::forUser($actor)->authorize('updateAdminIdentity', $lockedTarget);
+                if ($lockedTarget->roles->pluck('name')->all() !== [$role] && $reason === null) {
+                    throw ValidationException::withMessages(['reason' => 'A reason is required when changing administrative access.']);
+                }
             }
 
             $before = $this->snapshot($lockedTarget);

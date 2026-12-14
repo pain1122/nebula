@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Card, CardBody, CardHeader, Container } from "reactstrap";
 import BreadCrumb from "../../Components/Common/BreadCrumb";
+import HealthAdvice from "../../Components/Common/HealthAdvice";
 import { useShellAuth } from "../../Layouts/ShellAuthContext";
 import { adminAuthAuthority } from "../../modules/checkupino/auth/authority";
 import { parseServerTableQuery, serializeServerTableQuery } from "../../modules/checkupino/table";
@@ -11,6 +12,7 @@ import {
   scopedDirectoryQuery,
 } from "../../modules/checkupino/users/directory";
 import { usePanelProfileQuery, validProfileId } from "../../modules/checkupino/profiles/api";
+import { useLatestAssessmentAdvice } from "../../modules/checkupino/questionnaire/intake";
 import ProfileNameForm from "./ProfileNameForm";
 import ProfileOverview from "./ProfileOverview";
 import DoctorPractice from "./DoctorPractice";
@@ -51,6 +53,13 @@ function ProfileSession({
     !error && !isFetching && (support || currentData?.user.id === userProfile?.id)
       ? currentData
       : undefined;
+  const advice = useLatestAssessmentAdvice(
+    !support &&
+      row?.mode === "self" &&
+      row.user.role === "patient" &&
+      userProfile?.roles.length === 1 &&
+      userProfile.roles[0] === "patient",
+  );
   const backScope =
     scope ??
     (row?.user.role === "doctor" || row?.user.role === "patient" ? row.user.role : undefined);
@@ -204,6 +213,7 @@ function ProfileSession({
             ) : null}
           </CardBody>
         </Card>
+        <HealthAdvice className="card card-body" guidance={advice.data?.assessment?.guidance} />
         {!support && row?.user.role === "doctor" && <DoctorPractice ownerId={row.user.id} />}
         {!support && row?.user.role === "patient" && userProfile?.roles.length === 1 && (
           <PatientHealth key={row.user.public_id} ownerId={row.user.public_id} />

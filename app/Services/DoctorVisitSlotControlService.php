@@ -40,13 +40,14 @@ class DoctorVisitSlotControlService
         ?DoctorVisitSlot $slot,
         ?bool $isActive,
         ?int $price,
-        string $reason,
+        ?string $reason,
     ): Collection {
-        $reason = trim($reason);
+        $reason = trim($reason ?? '');
 
-        if ($reason === '') {
+        if ($scope !== 'slot' && $reason === '') {
             throw new InvalidArgumentException('A schedule-control reason is required.');
         }
+        $reason = $reason === '' ? null : $reason;
 
         if ($isActive === null && $price === null) {
             throw new InvalidArgumentException('At least one of is_active or price is required.');

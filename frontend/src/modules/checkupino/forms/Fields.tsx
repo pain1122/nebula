@@ -8,6 +8,7 @@ import {
 } from "react";
 
 import { normalizeNumericInput, type ProductLocale } from "../preferences/localization";
+import { SolarDateInput, type SolarDateInputProps } from "./SolarDateInput";
 
 interface FieldPresentationProps {
   readonly errorMessages?: readonly string[];
@@ -260,10 +261,7 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(
 );
 SelectField.displayName = "SelectField";
 
-type NativeDateProps = Omit<
-  InputHTMLAttributes<HTMLInputElement>,
-  "aria-invalid" | "id" | "required" | "type"
->;
+type NativeDateProps = Omit<SolarDateInputProps, "aria-invalid" | "id" | "required">;
 
 export interface DateFieldProps extends NativeDateProps, FieldPresentationProps {}
 
@@ -292,14 +290,14 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(
       required={required}
     >
       {(accessibility) => (
-        <input
+        <SolarDateInput
           {...inputProps}
           {...accessibility}
           className={`form-control${errorMessages?.length ? " is-invalid" : ""} ${className}`.trim()}
           id={id}
+          locale={locale}
           ref={ref}
           required={required}
-          type="date"
         />
       )}
     </FieldFrame>

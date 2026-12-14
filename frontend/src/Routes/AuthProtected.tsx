@@ -5,6 +5,7 @@ import { useProfile } from "../Components/Hooks/UserHooks";
 import { panelLandingFor } from "../modules/checkupino/auth/panel";
 import { adminCapabilitiesFor } from "../modules/checkupino/auth/capabilities";
 import type { RoleName } from "../types/auth";
+import PatientAssessmentGate from "./PatientAssessmentGate";
 
 type AuthProtectedProps = {
   children: React.ReactNode;
@@ -35,6 +36,14 @@ const AuthProtected = ({ children, allowedRoles }: AuthProtectedProps) => {
       ? "/"
       : panelLandingFor(userProfile);
     return <Navigate to={landing} replace />;
+  }
+
+  if (
+    userProfile.signed_in_with_patient_link === true &&
+    userProfile.roles.length === 1 &&
+    userProfile.roles[0] === "patient"
+  ) {
+    return <PatientAssessmentGate key={userProfile.id}>{children}</PatientAssessmentGate>;
   }
 
   return <>{children}</>;

@@ -11,7 +11,7 @@ class EnsureRecentPasswordConfirmation
 {
     public function handle(Request $request, Closure $next, ?string $safeRoute = null): Response
     {
-        $timeout = (int) config('auth.high_authority_password_timeout', 900);
+        $timeout = (int) config('auth.high_authority_password_timeout');
 
         if (! $request->hasSession()) {
             return $this->confirmationRequired($request, $safeRoute);

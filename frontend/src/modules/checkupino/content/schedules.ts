@@ -37,6 +37,7 @@ const contextSchema = z.object({
         "archived",
         "wrong_state",
         "already_published",
+        "import_publication_hold",
         "incomplete_translation",
         "inactive_taxonomy_reference",
         "media_unavailable",

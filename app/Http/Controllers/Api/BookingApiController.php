@@ -230,6 +230,7 @@ class BookingApiController extends ApiController
     public function myReservations(Request $request)
     {
         $user = $request->user();
+        $request->validate(['reservation' => 'sometimes|string|ulid']);
 
         $query = Reservation::with([
             'doctor.user:id,name',
@@ -239,6 +240,9 @@ class BookingApiController extends ApiController
         ])
             ->where('user_id', $user->id)
             ->select('reservations.*');
+        if ($request->filled('reservation')) {
+            $query->where('public_id', strtolower($request->string('reservation')->toString()));
+        }
 
         // فیلتر status (pending | done | cancelled | paid)
         if ($request->filled('status')) {

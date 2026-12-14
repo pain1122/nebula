@@ -380,7 +380,7 @@ describe("payment read panels", () => {
     await page();
     await screen.findByRole("link", { name: publicId });
     fireEvent.change(screen.getByLabelText(en["payment.filter.from"]), {
-      target: { value: "2026-10-15" },
+      target: { value: "1405/07/23" },
     });
     expect(screen.getByRole("alert")).toHaveTextContent(en["payment.invalidQuery"]);
     expect(screen.queryByRole("link", { name: publicId })).toBeNull();

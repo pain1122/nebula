@@ -101,7 +101,7 @@ class DoctorProfileController extends ApiController
         $data = $request->validate([
             'is_active' => ['nullable', 'required_without:price', 'boolean'],
             'price' => ['nullable', 'required_without:is_active', 'integer', 'min:0'],
-            'reason' => ['required', 'string', 'max:1000'],
+            'reason' => ['nullable', 'string', 'max:1000'],
             'starts_at' => ['prohibited'],
             'ends_at' => ['prohibited'],
             'currency' => ['prohibited'],
@@ -118,7 +118,7 @@ class DoctorProfileController extends ApiController
                 slot: $doctorVisitSlot,
                 isActive: array_key_exists('is_active', $data) ? (bool) $data['is_active'] : null,
                 price: $data['price'] ?? null,
-                reason: $data['reason'],
+                reason: $data['reason'] ?? null,
             );
         } catch (ScheduleControlConflict $exception) {
             return $this->errorResponse($exception->getMessage(), 409, ['slot_id' => ['slot_control_conflict']]);

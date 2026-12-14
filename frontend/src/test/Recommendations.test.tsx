@@ -5,10 +5,10 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import en from "../locales/en.json";
 import fa from "../locales/fa.json";
+import type { AdminQuestionnaire } from "../modules/checkupino/administration/api";
 import {
   parseCondition,
   personalSuggestions,
-  rulePreviewHtml,
   ruleRequest,
   mutationReceipt,
   type RuleBoard,
@@ -16,18 +16,17 @@ import {
 } from "../modules/checkupino/recommendations/api";
 import ConditionEditor from "../pages/Recommendations/ConditionEditor";
 import RuleEditor from "../pages/Recommendations/RuleEditor";
-import RuleReview from "../pages/Recommendations/RuleReview";
 import { RuleAccess } from "../pages/Recommendations/Shared";
-import PersonalSuggestions from "../pages/PatientArticles/PersonalSuggestions";
+import RecommendationAnswerConfirmation from "../pages/PatientArticles/RecommendationAnswerConfirmation";
+import IntakeQuestionnaireEditor from "../pages/Administration/IntakeQuestionnaireEditor";
 
 const state = vi.hoisted(() => ({
   roles: ["admin"],
-  personal: { state: "unavailable", items: [] } as unknown,
-  fetching: false,
-  error: false,
+  health: null as unknown,
   request: vi.fn<(...args: unknown[]) => void>(),
-  hook: vi.fn<(...args: unknown[]) => void>(),
   run: vi.fn<(...args: unknown[]) => void>(),
+  useWrite: vi.fn<(...args: unknown[]) => void>(),
+  action: vi.fn<(...args: unknown[]) => void>(),
   busy: false,
   uncertain: false,
 }));
@@ -39,37 +38,43 @@ vi.mock("../modules/checkupino/profiles/onboarding", async (original) => ({
   clinicalRequest: state.request,
 }));
 vi.mock("../modules/checkupino/profiles/useClinicalWrite", () => ({
-  useClinicalRead: () => ({ data: null, error: false }),
-  useClinicalWrite: () => ({
-    busy: state.busy,
-    uncertain: state.uncertain,
-    failure: null,
-    refresh: vi.fn<(...args: unknown[]) => void>(),
-    run: state.run,
-    password: {
-      request: null,
-      submit: vi.fn<(...args: unknown[]) => void>(),
-      cancel: vi.fn<(...args: unknown[]) => void>(),
-    },
+  useClinicalRead: (path: string, _schema: unknown, enabled = true) => ({
+    data: enabled && path.endsWith("?options=1") ? { items: scoringOptions } : state.health,
+    error: false,
+    refetch: vi.fn<() => void>(),
   }),
+  useClinicalWrite: (...args: unknown[]) => {
+    state.useWrite(...args);
+    return {
+      busy: state.busy,
+      uncertain: state.uncertain,
+      failure: null,
+      refresh: vi.fn<(...args: unknown[]) => void>(),
+      run: state.run,
+      password: {
+        request: null,
+        submit: vi.fn<(...args: unknown[]) => void>(),
+        cancel: vi.fn<(...args: unknown[]) => void>(),
+      },
+    };
+  },
 }));
 vi.mock("../pages/Administration/content/Shared", () => ({
+  velzonSelectTheme: undefined,
   useContent: () => ({
     data: { data: [], pagination: { last_page: 1 } },
     busy: false,
     error: false,
   }),
 }));
-vi.mock("../modules/checkupino/recommendations/api", async (original) => ({
-  ...(await original<typeof import("../modules/checkupino/recommendations/api")>()),
-  usePersonalSuggestionsQuery: (...args: unknown[]) => {
-    state.hook(...args);
-    return { currentData: state.personal, isFetching: state.fetching, isError: state.error };
+vi.mock("../pages/Administration/ActionDialog", () => ({
+  default: ({ target }: { target: unknown }) => {
+    state.action(target);
+    return null;
   },
 }));
 const article = "01k7g3sjhb0000000000000001",
   version = "01k7g3sjhb0000000000000002",
-  asset = "01k7g3sjhb0000000000000003",
   rule = "01k7g3sjhb0000000000000004";
 const hash = "a".repeat(64);
 const catalog: RuleBoard["catalog"] = {
@@ -86,11 +91,6 @@ const catalog: RuleBoard["catalog"] = {
 const board: RuleBoard = {
   catalog,
   items: [],
-  reviewers: [],
-  grants: [],
-  designation_candidates: [],
-  create_revision: hash,
-  grant_revision: null,
   pagination: { current_page: 1, last_page: 1, total: 0 },
 };
 const content = {
@@ -115,26 +115,51 @@ const content = {
 const detail: RuleDetail = {
   id: rule,
   slug: "synthetic-rule",
-  state: "draft",
-  working_version: 1,
-  author: { id: article, name: "Synthetic author" },
-  staff: true,
-  assigned: false,
-  publication_eligible: false,
-  can_publish: false,
-  can_review: false,
-  assigned_reviewer: null,
-  reviews: [],
-  target_previews: [],
-  versions: [],
-  published_version: null,
-  contexts: { save: hash },
-  working: {
-    ...content,
-    id: version,
+  enabled: false,
+  revision: 1,
+  content,
+};
+const scoringOptions = [
+  {
+    id: rule,
+    slug: "synthetic-score",
+    enabled: true,
+    labels: { en: "Synthetic score", fa: "قاعده آزمایشی" },
+  },
+];
+const scoredIntake: AdminQuestionnaire = {
+  id: 1,
+  public_id: version,
+  type: "intake",
+  title: "Synthetic assessment",
+  slug: "synthetic-assessment",
+  status: "draft",
+  version: 1,
+  cover_image_url: null,
+  content_html: null,
+  created_at: null,
+  updated_at: null,
+  published_at: null,
+  intake_definition: {
     version: 1,
-    content_hash: hash,
-    recorded_at: "2026-11-05T08:30:00Z",
+    sections: [
+      {
+        key: "section",
+        label: { en: "Synthetic section", fa: "بخش آزمایشی" },
+        questions: [
+          {
+            key: "question",
+            label: { en: "Synthetic question", fa: "پرسش آزمایشی" },
+            type: "single",
+            required: true,
+            choices: [
+              { key: "first", label: { en: "First choice", fa: "گزینه اول" } },
+              { key: "second", label: { en: "Second choice", fa: "گزینه دوم" } },
+            ],
+          },
+        ],
+      },
+    ],
   },
 };
 async function view(children: React.ReactNode, lang = "en") {
@@ -154,71 +179,15 @@ async function view(children: React.ReactNode, lang = "en") {
 }
 beforeEach(() => {
   state.roles = ["admin"];
-  state.personal = { state: "unavailable", items: [] };
-  state.fetching = false;
-  state.error = false;
+  state.health = null;
   state.busy = false;
   state.uncertain = false;
   state.request.mockReset();
   state.run.mockReset();
-  state.hook.mockClear();
+  state.useWrite.mockClear();
+  state.action.mockClear();
 });
-describe("Reviewed recommendation contracts", () => {
-  it.each(["en", "fa"])(
-    "requires explicit independent-review inputs before a doctor submits in %s",
-    async (lang) => {
-      state.roles = ["doctor"];
-      const copy = lang === "fa" ? fa : en;
-      await view(
-        <RuleReview
-          board={board}
-          detail={{
-            ...detail,
-            staff: false,
-            state: "in_review",
-            can_review: true,
-            contexts: { approve: hash, reject: hash, withdraw: hash },
-          }}
-          refresh={vi.fn<() => void>()}
-        />,
-        lang,
-      );
-      const approve = screen.getByRole("button", { name: copy["recommendationRules.approve"] });
-      fireEvent.click(approve);
-      expect(state.run).not.toHaveBeenCalled();
-      fireEvent.change(screen.getByLabelText(copy["recommendationRules.assessment"]), {
-        target: { value: "Synthetic independent assessment" },
-      });
-      fireEvent.change(screen.getByLabelText(copy["recommendationRules.validUntil"]), {
-        target: { value: "2026-12-01T12:00" },
-      });
-      fireEvent.click(screen.getByRole("checkbox", { name: copy["recommendationRules.attested"] }));
-      fireEvent.click(approve);
-      expect(state.run).toHaveBeenCalledOnce();
-      const save = state.run.mock.calls[0][2] as (signal: AbortSignal) => Promise<unknown>;
-      await save(new AbortController().signal);
-      expect(state.request.mock.calls[0][0]).toBe("POST");
-      expect(state.request.mock.calls[0][1]).toBe(
-        `/api/doctor/recommendation-rules/${rule}/actions`,
-      );
-      expect(state.request.mock.calls[0][4]).toMatchObject({
-        action: "approve",
-        expected_revision: hash,
-        assessment: "Synthetic independent assessment",
-        attested: true,
-        valid_until_local: "2026-12-01T12:00",
-      });
-      expect(
-        screen.queryByRole("button", { name: copy["recommendationRules.publish"] }),
-      ).not.toBeInTheDocument();
-    },
-  );
-  it("keeps clinical approval out of an ordinary admin's controls", async () => {
-    await view(<RuleReview board={board} detail={detail} refresh={vi.fn<() => void>()} />);
-    expect(screen.queryByRole("button", { name: "Approve exact version" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Publish reviewed version" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Request independent review" })).toBeDisabled();
-  });
+describe("Recommendation rules", () => {
   it("bounds expression depth, shared node budget and explicit freshness", () => {
     const leaf = {
       field: "bmi",
@@ -234,6 +203,66 @@ describe("Reviewed recommendation contracts", () => {
     expect(() => parseCondition({ all: [{ all: [{ all: [{ all: [leaf] }] }] }] })).toThrow(Error);
     expect(() => parseCondition({ all: [leaf] }, 1, { value: 64 })).toThrow(Error);
     expect(() => parseCondition({ ...leaf, patient_id: article })).toThrow(Error);
+  });
+  it("accepts an explicit pregnancy answer with a freshness limit", () => {
+    const leaf = { field: "pregnancy", operator: "eq", value: "yes", max_age_days: 7 };
+    expect(parseCondition(leaf)).toEqual(leaf);
+    expect(() => parseCondition({ ...leaf, value: "unknown" })).toThrow(Error);
+    expect(() => parseCondition({ ...leaf, max_age_days: null })).toThrow(Error);
+  });
+  it("authors an integer assessment threshold using the same condition editor", async () => {
+    const leaf = { field: "assessment_score", operator: "gte", value: 5, max_age_days: null };
+    expect(parseCondition(leaf)).toEqual(leaf);
+    expect(() => parseCondition({ ...leaf, value: 0.5 })).toThrow(Error);
+    expect(() => parseCondition({ ...leaf, operator: "lt" })).toThrow(Error);
+    const onChange = vi.fn<(...args: unknown[]) => void>();
+    await view(<ConditionEditor node={leaf} catalog={catalog} onChange={onChange} />, "fa");
+    fireEvent.change(screen.getByLabelText(fa["recommendationRules.assessmentMinimumScore"]), {
+      target: { value: "۷" },
+    });
+    expect(onChange).toHaveBeenCalledWith({ ...leaf, value: 7 });
+  });
+  it.each(["en", "fa"] as const)(
+    "assigns a rule and saves the answer points in %s",
+    async (locale) => {
+      state.roles = ["root-admin"];
+      const copy = locale === "fa" ? fa : en;
+      await view(<IntakeQuestionnaireEditor row={scoredIntake} onSaved={() => {}} />, locale);
+      fireEvent.click(screen.getByText(locale === "fa" ? "بخش آزمایشی" : "Synthetic section"));
+      fireEvent.click(screen.getByText(locale === "fa" ? "پرسش آزمایشی" : "Synthetic question"));
+      const picker = screen.getByRole("combobox", { name: copy["intake.scoringRule"] });
+      fireEvent.keyDown(picker, { key: "ArrowDown", code: "ArrowDown" });
+      fireEvent.click(screen.getByRole("option", { name: scoringOptions[0].labels[locale] }));
+      const [first, second] = screen.getAllByRole("spinbutton", {
+        name: copy["intake.scoringPoints"],
+      });
+      fireEvent.change(first, { target: { value: "3" } });
+      fireEvent.change(second, { target: { value: "-1" } });
+      fireEvent.click(screen.getByRole("button", { name: copy["adminManage.save"] }));
+      expect(state.action).toHaveBeenCalledWith(
+        expect.objectContaining({
+          body: expect.objectContaining({
+            intake_definition: expect.objectContaining({
+              recommendation_scoring: {
+                question: { rule_id: rule, scores: { first: 3, second: -1 } },
+              },
+            }),
+          }),
+        }),
+      );
+    },
+  );
+  it("requires explicit opt-in for answer confirmation on supported facts", () => {
+    const leaf = {
+      field: "pregnancy",
+      operator: "eq",
+      value: "yes",
+      max_age_days: null,
+      confirm_answers: true,
+    };
+    expect(parseCondition(leaf)).toEqual(leaf);
+    expect(() => parseCondition({ ...leaf, field: "alcohol" })).toThrow(Error);
+    expect(() => parseCondition({ ...leaf, max_age_days: 30 })).toThrow(Error);
   });
   it("rejects wrong units, reversed bounds, scientific numbers and cross-kind terms", () => {
     const leaf = {
@@ -270,29 +299,6 @@ describe("Reviewed recommendation contracts", () => {
     ).rejects.toThrow(Error);
     expect(state.request).not.toHaveBeenCalled();
   });
-  it("rewrites only referenced images into exact scoped reviewer URLs and removes active HTML", () => {
-    const preview: RuleDetail["target_previews"][number] = {
-      id: article,
-      version_id: version,
-      version: 1,
-      languages: ["en"],
-      thumbnail: null,
-      images: [{ id: asset, language: "en" }],
-      sources: [],
-      translations: {
-        en: {
-          title: "Synthetic",
-          summary: "",
-          body_html: `<script>alert(1)</script><p onclick="alert(1)">Text</p><figure class="image"><img src="/api/admin/article-media/${asset}/content" onerror="alert(1)"></figure><img src="https://example.com/tracker">`,
-        },
-      },
-    };
-    const html = rulePreviewHtml(preview, "en", rule, 2, true);
-    expect(html).toContain(
-      `/api/doctor/recommendation-rules/${rule}/media/${asset}?article_id=${article}&amp;rule_version=2&amp;language=en`,
-    );
-    expect(html).not.toMatch(/<script|onclick|onerror|example\.com|\/api\/admin\/article-media/);
-  });
   it("rejects private staff fields and staff image URLs in patient results", () => {
     expect(() =>
       personalSuggestions.parse({ state: "matched", patient_id: article, items: [] }),
@@ -305,22 +311,25 @@ describe("Reviewed recommendation contracts", () => {
             article: {},
             explanation: "Text",
             explanation_language: "en",
-            rule_version_id: version,
+            rule_id: rule,
             health: "private",
           },
         ],
       }),
     ).toThrow(Error);
   });
-  it.each(["patient", "guest"])("denies %s the staff/reviewer subtree", async (role) => {
-    state.roles = role === "guest" ? [] : [role];
-    await view(
-      <RuleAccess>
-        <p>Protected child</p>
-      </RuleAccess>,
-    );
-    expect(screen.queryByText("Protected child")).not.toBeInTheDocument();
-  });
+  it.each(["admin", "doctor", "patient", "guest"])(
+    "denies %s access to rule management",
+    async (role) => {
+      state.roles = role === "guest" ? [] : [role];
+      await view(
+        <RuleAccess>
+          <p>Protected child</p>
+        </RuleAccess>,
+      );
+      expect(screen.queryByText("Protected child")).not.toBeInTheDocument();
+    },
+  );
   it("edits only controlled terms without arbitrary medical free text", async () => {
     const onChange = vi.fn<(...args: unknown[]) => void>();
     await view(
@@ -345,7 +354,7 @@ describe("Reviewed recommendation contracts", () => {
     });
   });
   it.each(["en", "fa"])(
-    "keeps Save/Cancel adjacent, switches complete localized text and submits a guarded draft in %s",
+    "keeps Save/Cancel adjacent, switches complete localized text and submits an enabled rule with its current revision in %s",
     async (lang) => {
       const accepted = vi.fn<(...args: unknown[]) => void>(),
         cancel = vi.fn<(...args: unknown[]) => void>();
@@ -369,16 +378,34 @@ describe("Reviewed recommendation contracts", () => {
       expect(screen.getByLabelText(copy["recommendationRules.titleLabel"])).toHaveValue(
         "Synthetic title",
       );
+      const enabled = screen.getByRole("checkbox", {
+        name: copy["recommendationRules.enableRule"],
+      });
+      expect(enabled).not.toBeChecked();
+      fireEvent.click(enabled);
       fireEvent.submit(save.closest("form")!);
       expect(state.run).toHaveBeenCalledOnce();
       const invocation = state.run.mock.calls[0];
-      expect(invocation[1]).toBe(hash);
+      expect(invocation[1]).toBe("1");
       for (const offset of [0, 2, 3]) expect(invocation[offset]).toBeTypeOf("function");
+      const submit = invocation[2] as (signal: AbortSignal) => Promise<unknown>;
+      await submit(new AbortController().signal);
+      expect(state.request).toHaveBeenCalledWith(
+        "PUT",
+        expect.stringMatching(/recommendation-rules/),
+        mutationReceipt,
+        expect.any(AbortSignal),
+        expect.objectContaining({
+          enabled: true,
+          expected_revision: 1,
+          content: expect.objectContaining({ targets: [article] }),
+        }),
+      );
       fireEvent.click(close);
       expect(cancel).toHaveBeenCalledOnce();
     },
   );
-  it("locks draft actions after uncertain delivery", async () => {
+  it("locks rule actions after uncertain delivery", async () => {
     state.uncertain = true;
     await view(
       <RuleEditor
@@ -389,39 +416,57 @@ describe("Reviewed recommendation contracts", () => {
         reload={vi.fn<(...args: unknown[]) => void>()}
       />,
     );
-    expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save rule" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Reload current state" })).toBeEnabled();
   });
-  it("keeps unavailable suggestions quiet and binds refresh to the article and selected language", async () => {
-    await view(<PersonalSuggestions articleId={article} language="fa" />);
-    expect(screen.queryByRole("region")).not.toBeInTheDocument();
-    expect(state.hook).toHaveBeenCalledWith(
-      { articleId: article, language: "fa" },
-      expect.objectContaining({
-        refetchOnFocus: true,
-        pollingInterval: 60000,
-        skipPollingIfUnfocused: true,
-      }),
-    );
-  });
-  it("shows private reviewed explanations without putting criteria or reasons in URLs", async () => {
-    state.personal = {
-      state: "matched",
-      items: [
+  it.each(["en", "fa"])(
+    "shows saved answers inline on request and waits for explicit confirmation in %s",
+    async (locale) => {
+      const labels = locale === "fa" ? fa : en;
+      state.health = {
+        owner_id: article,
+        revision: hash,
+        catalog,
+        facts: { gender: locale === "fa" ? "female" : "male", smoking: "yes", pregnancy: "yes" },
+      };
+      await view(<RecommendationAnswerConfirmation onConfirmed={vi.fn<() => void>()} />, locale);
+      const review = screen.getByRole("button", {
+        name: labels["recommendationRules.reviewAnswers"],
+      });
+      expect(review).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByText(labels["health.smoking"])).not.toBeInTheDocument();
+      fireEvent.click(review);
+      expect(review).toHaveAttribute("aria-expanded", "true");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.getByText(labels["health.smoking"])).toBeInTheDocument();
+      expect(!!screen.queryByText(labels["health.pregnancy"])).toBe(locale === "fa");
+      fireEvent.click(
+        screen.getByRole("button", { name: labels["recommendationRules.skipAnswerReview"] }),
+      );
+      expect(state.run).not.toHaveBeenCalled();
+      expect(review).toHaveAttribute("aria-expanded", "false");
+      fireEvent.click(review);
+      fireEvent.click(
+        screen.getByRole("button", { name: labels["recommendationRules.answersUnchanged"] }),
+      );
+      expect(state.run).toHaveBeenCalledOnce();
+      expect(state.useWrite).toHaveBeenCalledWith("recommendation-answers", {
+        confirmPassword: false,
+      });
+      const save = state.run.mock.calls[0][2] as (signal: AbortSignal) => Promise<unknown>;
+      await save(new AbortController().signal);
+      expect(state.request).toHaveBeenCalledWith(
+        "PUT",
+        "/api/my/health-profile/recommendation-confirmation",
+        expect.anything(),
+        expect.anything(),
         {
-          article: { id: article, title: "Suggested article", content_language: "en" },
-          explanation: "Private reviewed explanation",
-          explanation_language: "en",
-          rule_version_id: version,
+          expected_revision: hash,
+          catalog_version: catalog.version,
+          confirmed: true,
         },
-      ],
-    };
-    await view(<PersonalSuggestions articleId={rule} language="en" />);
-    expect(screen.getByRole("link", { name: "Suggested article" })).toHaveAttribute(
-      "href",
-      `/my/articles/${article}`,
-    );
-    expect(screen.getByText("Private reviewed explanation")).toBeInTheDocument();
-  });
+      );
+    },
+  );
 });

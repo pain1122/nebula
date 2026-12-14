@@ -247,7 +247,7 @@ describe("schedule read panels", () => {
     );
     const before = execute.mock.calls.filter(([r]) => r.path.endsWith("/slots")).length;
     fireEvent.change(screen.getByLabelText(en["schedule.filter.from"]), {
-      target: { value: "2026-10-18" },
+      target: { value: "1405/07/26" },
     });
     expect(screen.getByRole("alert")).toHaveTextContent(en["schedule.invalidQuery"]);
     expect(

@@ -9,10 +9,14 @@ use Illuminate\Validation\ValidationException;
 /** Pure content preparation. No patient reads, persistence, URL fetches or publication authority. */
 final class ArticleContent
 {
-    public function __construct(private readonly QuestionnaireRichTextSanitizer $sanitizer,
-        private readonly ArticlePresentation $presentation = new ArticlePresentation) {}
+    public const TAXONOMY_EDITORIAL_BYTES = 1048576;
 
-    public function prepare(array $input, ?int $schemaVersion = null, bool $stored = false): array
+    // Keep the existing injection signature while article sanitization has its own limits.
+    public function __construct(private readonly QuestionnaireRichTextSanitizer $sanitizer,
+        private readonly ArticlePresentation $presentation = new ArticlePresentation,
+        private readonly ArticleBodyPolicy $bodies = new ArticleBodyPolicy) {}
+
+    public function prepare(array $input, ?int $schemaVersion = null, bool $stored = false, bool $reading = false): array
     {
         $this->keys($input, ['translations', 'health_references', 'source_links', 'presentation']);
         $translations = array_key_exists('translations', $input) ? $input['translations'] : [];
@@ -45,15 +49,15 @@ final class ArticleContent
             $this->keys($translation, $schemaVersion >= 2 ? ['title', 'summary', 'body_html', 'seo'] : ['title', 'summary', 'body_html']);
             $title = $this->text(array_key_exists('title', $translation) ? $translation['title'] : '', 200);
             $summary = $this->text(array_key_exists('summary', $translation) ? $translation['summary'] : '', 1000);
-            $body = $this->text(array_key_exists('body_html', $translation) ? $translation['body_html'] : '', 20000, true);
             try {
+                $body = $this->bodies->prepare(array_key_exists('body_html', $translation) ? $translation['body_html'] : '', $reading);
                 $ids = $presentation === null ? [] : array_column(array_column(array_values(array_filter($presentation['inline'], fn ($reference) => $reference['language'] === $language)), 'asset'), 'id');
-                $body = $schemaVersion === 3 ? (new ArticleRichText)->sanitize($body, $ids) : ($this->sanitizer->sanitize($body) ?? '');
+                $body = (new ArticleRichText)->sanitize($body, $ids);
+                // Check escaping expansion as well as the submitted body. Never truncate.
+                $body = $this->bodies->prepare($body, $reading);
             } catch (\InvalidArgumentException) {
                 $this->fail();
             }
-            // Entity escaping can expand HTML; the stored output has the same explicit bound.
-            $this->text($body, 20000, true);
             $clean[$language] = ['title' => $title, 'summary' => $summary, 'body_html' => $body];
             if ($schemaVersion >= 2) {
                 $clean[$language]['seo'] = $this->seo(array_key_exists('seo', $translation) ? $translation['seo'] : []);
@@ -118,6 +122,36 @@ final class ArticleContent
         }
 
         return $languages;
+    }
+
+    public function bodyLimits(): array
+    {
+        return $this->bodies->limits();
+    }
+
+    public function taxonomyEditorial(array $input): array
+    {
+        $this->keys($input, ['descriptions', 'seo']);
+        $descriptions = $input['descriptions'] ?? [];
+        $seo = $input['seo'] ?? [];
+        if (! is_array($descriptions) || ! is_array($seo)) {
+            $this->fail();
+        }
+        $this->keys($descriptions, ['en', 'fa']);
+        $this->keys($seo, ['en', 'fa']);
+        $limits = new ArticleBodyPolicy(20000, 60000);
+        try {
+            foreach ($descriptions as $language => $html) {
+                $descriptions[$language] = $limits->prepare($this->sanitizer->sanitize($limits->prepare($html)) ?? '');
+            }
+        } catch (\InvalidArgumentException) {
+            $this->fail();
+        }
+        foreach ($seo as $language => $fields) {
+            $seo[$language] = $this->seo($fields);
+        }
+
+        return ['descriptions' => $descriptions, 'seo' => $seo];
     }
 
     private function meaningful(string $value): bool

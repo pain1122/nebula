@@ -132,16 +132,21 @@ beforeEach(() => {
           }),
   }));
 });
-const prepare = async () => {
+const prepare = async (bulk = false) => {
   await userEvent.click(screen.getByRole("button", { name: en["schedule.control.preview"] }));
   await screen.findByLabelText(en["schedule.control.newPrice"]);
   fireEvent.change(screen.getByLabelText(en["schedule.control.newPrice"]), {
     target: { value: "7654321" },
   });
-  fireEvent.change(screen.getByLabelText(en["adminManage.reason"]), {
-    target: { value: "Synthetic price correction." },
-  });
   await userEvent.click(screen.getByRole("checkbox", { name: en["schedule.control.confirm"] }));
+  if (bulk) {
+    expect(screen.getByRole("button", { name: en["adminManage.confirm"] })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(en["adminManage.reason"]), {
+      target: { value: "Synthetic price correction." },
+    });
+  } else {
+    expect(screen.queryByLabelText(en["adminManage.reason"])).toBeNull();
+  }
 };
 describe("guarded slot controls", () => {
   it.each(["en", "fa"] as const)(
@@ -186,7 +191,6 @@ describe("guarded slot controls", () => {
         date: "2026-10-18",
         price: "7654321",
         expected_revision: "a".repeat(64),
-        reason: "Synthetic price correction.",
         confirmed: true,
       },
     });
@@ -195,7 +199,7 @@ describe("guarded slot controls", () => {
   });
   it("requires a new preview after switching from day to week and drops slot identity", async () => {
     await editor("en", false);
-    await prepare();
+    await prepare(true);
     await userEvent.selectOptions(screen.getByLabelText(en["schedule.control.scope"]), "week");
     expect(screen.queryByLabelText(en["schedule.control.newPrice"])).toBeNull();
     expect(screen.getByRole("button", { name: en["adminManage.confirm"] })).toBeDisabled();

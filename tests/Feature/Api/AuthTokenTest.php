@@ -141,12 +141,14 @@ class AuthTokenTest extends TestCase
             'public_id',
             'name',
             'email',
+            'phone',
             'roles',
             'doctor_profile',
         ], array_keys($response->json('data')));
 
         $response
-            ->assertJsonMissingPath('data.phone')
+            ->assertJsonPath('data.phone', $user->phone)
+            ->assertJsonMissingPath('data.signed_in_with_patient_link')
             ->assertJsonMissingPath('data.NID')
             ->assertJsonMissingPath('data.bio');
     }

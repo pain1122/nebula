@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SolarDateInput } from "../../modules/checkupino/forms";
 import type { ScheduleDetail, ScheduleRow } from "../../modules/checkupino/schedules/api";
 import { validScheduleDate } from "../../modules/checkupino/schedules/api";
 import {
@@ -128,6 +129,7 @@ export default function SlotControlEditor({
     <ActionDialog
       target={{
         title: t("schedule.control.title"),
+        reasonRequired: selection.scope !== "slot",
         method: "PUT",
         path: slotControlPath(workplaceId),
         body: {
@@ -197,16 +199,14 @@ export default function SlotControlEditor({
         <label className="form-label" htmlFor="slot-control-date">
           {t("schedule.control.date")}
         </label>
-        <input
+        <SolarDateInput
           id="slot-control-date"
-          className="form-control"
-          type="date"
-          dir="ltr"
+          locale={locale}
           value={localDate}
           disabled={scope === "slot"}
-          onChange={(event) => {
+          onValueChange={(date) => {
             reset();
-            setLocalDate(event.target.value);
+            setLocalDate(date);
           }}
         />
       </div>

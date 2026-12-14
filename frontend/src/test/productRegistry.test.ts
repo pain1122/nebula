@@ -7,14 +7,87 @@ import {
   visibleManifestNavigation,
   visibleManifestRoutes,
 } from "../core";
-import { createProductAdminMenuItems } from "../panel/menu";
+import { createProductAdminMenuItems, productMenuLinkActive } from "../panel/menu";
 import { adminProductRegistry } from "../panel/registry";
 
 const guest = { authenticated: false, roles: [] } as const;
 const admin = { authenticated: true, roles: ["admin"] } as const;
 const rootAdmin = { authenticated: true, roles: ["root-admin"] } as const;
+const educationKeys = [
+  "pedu",
+  "followup",
+  "discharge",
+  "age-and-gender",
+  "selfcare",
+  "human-body",
+  "health-calendar",
+];
 
 describe("Checkupino product registry", () => {
+  it("shows both creation links in the staff questionnaire group", () => {
+    const create = "/questionnaires/0";
+    const intake = create + "?type=intake";
+    for (const actor of [admin, rootAdmin]) {
+      const group = createProductAdminMenuItems(actor).find(
+        (item) => item.id === "product-questionnaires",
+      );
+      expect(group?.subItems?.map((item) => item.link)).toEqual([
+        "/questionnaires",
+        create,
+        intake,
+        "/questionnaire-submissions",
+      ]);
+    }
+    for (const actor of [
+      guest,
+      { authenticated: true, roles: ["doctor"] },
+      { authenticated: true, roles: ["patient"] },
+    ]) {
+      expect(
+        createProductAdminMenuItems(actor).some((item) =>
+          item.subItems?.some((child) => child.link === create || child.link === intake),
+        ),
+      ).toBe(false);
+    }
+    expect(productMenuLinkActive(intake, create, "?type=intake")).toBe(true);
+    expect(productMenuLinkActive(create, create, "?type=intake")).toBe(false);
+    expect(productMenuLinkActive("/questionnaires", create, "?type=intake")).toBe(false);
+    expect(productMenuLinkActive(intake, create, "")).toBe(false);
+    expect(productMenuLinkActive(create, create, "")).toBe(true);
+    expect(productMenuLinkActive("/questionnaires", create, "")).toBe(false);
+  });
+
+  it("groups exactly seven Educational Content links for patients", () => {
+    const patient = { authenticated: true, roles: ["patient"] };
+    const group = createProductAdminMenuItems(patient).find(
+      (item) => item.id === "product-education",
+    );
+    expect(group?.label).toBe("education.title");
+    expect(group?.subItems?.map((item) => item.link)).toEqual(
+      educationKeys.map((key) => `/my/education/${key}`),
+    );
+    for (const actor of [guest, admin, rootAdmin, { authenticated: true, roles: ["doctor"] }]) {
+      expect(
+        visibleManifestRoutes(adminProductRegistry, actor).some((route) =>
+          route.path.startsWith("my/education/"),
+        ),
+      ).toBe(false);
+      expect(
+        createProductAdminMenuItems(actor).some((item) => item.id === "product-education"),
+      ).toBe(false);
+    }
+    expect(
+      productMenuLinkActive(
+        "/my/education/selfcare",
+        "/my/education/articles/example",
+        "?section=selfcare",
+      ),
+    ).toBe(true);
+    expect(
+      productMenuLinkActive("/my/articles", "/my/education/articles/example", "?section=selfcare"),
+    ).toBe(false);
+  });
+
   it("keeps the patient article library and details out of staff and guest routes", () => {
     const patient = { authenticated: true, roles: ["patient"] };
     const paths = visibleManifestRoutes(adminProductRegistry, patient).map((route) => route.path);
@@ -97,6 +170,18 @@ describe("Checkupino product registry", () => {
         titleKey: "routes.auth.login",
       },
       {
+        id: "auth.register",
+        moduleId: "checkupino",
+        path: "register",
+        titleKey: "product.register.title",
+      },
+      {
+        id: "auth.patient-access",
+        moduleId: "checkupino",
+        path: "patient-access",
+        titleKey: "product.auth.patientAccess.title",
+      },
+      {
         id: "admin.home",
         moduleId: "checkupino",
         path: "",
@@ -156,6 +241,18 @@ describe("Checkupino product registry", () => {
         moduleId: "checkupino",
         path: "my/articles/:articleId",
         titleKey: "patientArticles.article",
+      },
+      ...educationKeys.map((key) => ({
+        id: `patient.education.${key}`,
+        moduleId: "checkupino",
+        path: `my/education/${key}`,
+        titleKey: `education.sections.${key}`,
+      })),
+      {
+        id: "patient.education-article",
+        moduleId: "checkupino",
+        path: "my/education/articles/:articleId",
+        titleKey: "education.title",
       },
       {
         id: "patient.reservations",
@@ -268,6 +365,12 @@ describe("Checkupino product registry", () => {
           routeId: "patient.articles",
           section: "product",
         },
+        ...educationKeys.map((key) => ({
+          id: `patient-education-${key}`,
+          moduleId: "checkupino",
+          routeId: `patient.education.${key}`,
+          section: "product",
+        })),
         {
           id: "patient-reservations",
           moduleId: "checkupino",
@@ -293,11 +396,10 @@ describe("Checkupino product registry", () => {
   it("derives guest, admin, and root visibility from route access once", () => {
     expect(visibleManifestRoutes(adminProductRegistry, guest).map((route) => route.id)).toEqual([
       "auth.login",
+      "auth.register",
+      "auth.patient-access",
     ]);
     expect(visibleManifestRoutes(adminProductRegistry, admin).map((route) => route.id)).toEqual([
-      "recommendations.rules",
-      "recommendations.create",
-      "recommendations.detail",
       "admin.articles",
       "admin.article-create",
       "admin.article-detail",
@@ -351,7 +453,6 @@ describe("Checkupino product registry", () => {
       "articles",
       "article-create",
       "article-taxonomies",
-      "recommendation-rules",
     ]);
     expect(
       visibleManifestNavigation(adminProductRegistry, rootAdmin).map((item) => item.id),
@@ -394,6 +495,8 @@ describe("Checkupino product registry", () => {
       "/schedules",
       "/medical-requests",
       "/questionnaires",
+      "/questionnaires/0",
+      "/questionnaires/0?type=intake",
       "/questionnaire-submissions",
       "/doctors",
       "/patients",
@@ -406,7 +509,6 @@ describe("Checkupino product registry", () => {
       "/articles",
       "/articles/new",
       "/article-taxonomies",
-      "/recommendation-rules",
     ]);
     expect(leaves(rootAdmin).map((item) => item.link)).toContain("/users");
     expect(leaves(rootAdmin).map((item) => item.link)).toContain("/settings/general");
@@ -430,6 +532,7 @@ describe("Checkupino product registry", () => {
       "/my/questionnaire",
       "/my/questionnaire?view=submissions",
       "/my/articles",
+      ...educationKeys.map((key) => `/my/education/${key}`),
     ]);
     expect(new Set(leaves(rootAdmin).map((item) => item.link)).size).toBe(leaves(rootAdmin).length);
   });
@@ -441,6 +544,8 @@ describe("Checkupino product registry", () => {
         "patient.booking",
         "patient.articles",
         "patient.article-detail",
+        ...educationKeys.map((key) => `patient.education.${key}`),
+        "patient.education-article",
         "patient.reservations",
         "patient.questionnaire",
         "patient.medical",
@@ -451,7 +556,6 @@ describe("Checkupino product registry", () => {
   ] as const)("keeps %s routes and navigation in their own version", (role, routes, header) => {
     const actor = { authenticated: true, roles: [role] };
     expect(visibleManifestRoutes(adminProductRegistry, actor).map((route) => route.id)).toEqual([
-      ...(role === "doctor" ? ["recommendations.rules", "recommendations.detail"] : []),
       "admin.home",
       "user.profile",
       ...routes,
@@ -526,7 +630,6 @@ describe("Checkupino product registry", () => {
       expect.objectContaining({ id: "articles" }),
       expect.objectContaining({ id: "article-create" }),
       expect.objectContaining({ id: "article-taxonomies" }),
-      expect.objectContaining({ id: "recommendation-rules" }),
     ]);
     const rootNavigation = visibleManifestNavigation(manifest, rootAdmin);
     expect(rootNavigation).toEqual([

@@ -80,6 +80,7 @@ class AdminScheduleControlTest extends TestCase
         $slot = $slots[0];
         $before = $slot->only(['starts_at', 'ends_at', 'currency', 'doctor_working_window_id', 'doctor_workplace_id', 'checkup_id']);
         $body = $this->body($workplace, $this->selection($rule, 'slot', $slot), ['price' => '9007199254740991', 'is_active' => false]);
+        unset($body['reason']);
         $this->putJson($this->path($workplace), $body)->assertOk()->assertJsonPath('data.changed_slot_public_ids', [$slot->public_id]);
         $this->assertSame(9007199254740991, $slot->fresh()->price);
         $this->assertFalse($slot->fresh()->is_active);
@@ -92,6 +93,7 @@ class AdminScheduleControlTest extends TestCase
         $audit = AuditEvent::sole();
         $this->assertSame($admin->id, $audit->actor_user_id);
         $this->assertSame('admin.visit_slots.controlled', $audit->action);
+        $this->assertNull($audit->reason);
         $this->assertSame('9007199254740991', $audit->after['slots'][0]['price']);
         $this->assertSame('1000', $audit->before['slots'][0]['price']);
         $this->getJson('/api/admin/activity?category=schedule')->assertOk()->assertJsonPath('data.0.action', 'admin.visit_slots.controlled');

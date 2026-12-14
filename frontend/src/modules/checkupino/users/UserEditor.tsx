@@ -16,6 +16,7 @@ import {
   SelectField,
   TextareaField,
   TextField,
+  useController,
   useSchemaForm,
 } from "../forms";
 import { Dialog, RecentPasswordDialog, useRecentPasswordDialogPrompt } from "../overlays";
@@ -59,6 +60,19 @@ const UserEditorForm = ({
       ...(staffOnly && !user ? { role: "admin" } : {}),
     },
   });
+  const {
+    field: {
+      name: birthDateName,
+      onBlur: blurBirthDate,
+      onChange: changeBirthDate,
+      ref: birthDateRef,
+      value: birthDate,
+    },
+    fieldState: { error: birthDateError },
+  } = useController({
+    control: form.control,
+    name: "birth_date",
+  });
   const dispatch = useDispatch();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
@@ -69,7 +83,7 @@ const UserEditorForm = ({
   const { setFocus } = form;
   const passwordPrompt = useRecentPasswordDialogPrompt();
   const role = form.watch("role");
-  const needsReason = role === "admin" || user?.role === "admin";
+  const needsReason = role !== user?.role && (role === "admin" || user?.role === "admin");
 
   useEffect(() => {
     if (!busy && invalidField.current) {
@@ -203,12 +217,27 @@ const UserEditorForm = ({
               normalizeDigits
               type="tel"
             />
-            <DateField {...field("birth_date", true)} />
-            <TextField {...field("NID", true)} autoComplete="off" maxLength={10} normalizeDigits />
-            <SelectField
-              {...field("role", true)}
-              options={roles.map((value) => ({ value, label: t(`users.role.${value}`) }))}
+            <DateField
+              errorMessages={fieldErrorMessages(birthDateError)}
+              id="user-birth_date"
+              label={t("users.field.birth_date")}
+              locale={locale}
+              name={birthDateName}
+              onBlur={blurBirthDate}
+              onValueChange={changeBirthDate}
+              ref={birthDateRef}
+              required
+              value={birthDate}
             />
+            <TextField {...field("NID", true)} autoComplete="off" maxLength={10} normalizeDigits />
+            {user?.role === "patient" ? (
+              <input type="hidden" {...form.register("role")} />
+            ) : (
+              <SelectField
+                {...field("role", true)}
+                options={roles.map((value) => ({ value, label: t(`users.role.${value}`) }))}
+              />
+            )}
             {role === "patient" ? (
               <SelectField
                 {...field("patient_status")}

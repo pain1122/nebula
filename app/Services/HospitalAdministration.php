@@ -39,9 +39,8 @@ final class HospitalAdministration
     {
         $this->actor($request->user());
         abort_if(array_diff(array_keys($request->all()), [...self::FIELDS, 'reason', 'confirmed', 'expected_revision']), 422, 'Unsupported hospital fields.');
-        $request->merge(['reason' => trim((string) $request->input('reason', ''))]);
         $data = $request->validate([
-            'expected_revision' => ['required', 'regex:/\A[a-f0-9]{64}\z/'], 'confirmed' => ['required', 'accepted'], 'reason' => ['required', 'string', 'max:1000'],
+            'expected_revision' => ['required', 'regex:/\A[a-f0-9]{64}\z/'], 'confirmed' => ['required', 'accepted'], 'reason' => ['nullable', 'string', 'max:1000'],
             'name' => ['required', 'string', 'max:255'], 'slug' => ['required', 'string', 'max:190', 'regex:/\A[\pL\pN][\pL\pN_-]*\z/u'],
             'timezone' => ['required', 'timezone:all'], 'country_code' => ['nullable', 'regex:/\A[A-Z]{2}\z/'],
             'province' => ['nullable', 'string', 'max:120'], 'city' => ['nullable', 'string', 'max:120'],
@@ -68,7 +67,7 @@ final class HospitalAdministration
             abort_if($target->exists && ! $target->isDirty(), 422, 'No hospital changes.');
             $creating = ! $target->exists;
             $target->save();
-            app(AuditLogger::class)->log(request: $request, actor: $actor, action: $creating ? 'admin.hospital.created' : 'admin.hospital.updated', subject: $target, riskLevel: 'high', before: $before, after: ['public_id' => $target->public_id, 'is_active' => $target->is_active], reason: $data['reason']);
+            app(AuditLogger::class)->log(request: $request, actor: $actor, action: $creating ? 'admin.hospital.created' : 'admin.hospital.updated', subject: $target, riskLevel: 'high', before: $before, after: ['public_id' => $target->public_id, 'is_active' => $target->is_active], reason: $data['reason'] ?? null);
 
             return $target->fresh();
         }, 3);

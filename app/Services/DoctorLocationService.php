@@ -41,10 +41,9 @@ final class DoctorLocationService
         $practice = app(DoctorPracticeService::class);
         $actor = $practice->actor($request->user());
         abort_if(array_diff(array_keys($request->all()), ['hospital_public_id', 'hospital_revision', 'expected_revision', 'services', 'reason', 'confirmed']), 422);
-        $request->merge(['reason' => trim((string) $request->input('reason', ''))]);
         $data = $request->validate([
             'hospital_public_id' => ['required', 'ulid'], 'hospital_revision' => ['required', 'regex:/\A[a-f0-9]{64}\z/'],
-            'expected_revision' => ['required', 'regex:/\A[a-f0-9]{64}\z/'], 'reason' => ['required', 'string', 'max:1000'], 'confirmed' => ['required', 'accepted'],
+            'expected_revision' => ['required', 'regex:/\A[a-f0-9]{64}\z/'], 'reason' => ['nullable', 'string', 'max:1000'], 'confirmed' => ['required', 'accepted'],
             'services' => ['required', 'array', 'min:1', 'max:30'], 'services.*' => ['array:id,price,currency'],
             'services.*.id' => ['required', 'integer', 'distinct', 'min:1'], 'services.*.price' => ['required', 'integer', 'between:0,2147483647'],
             'services.*.currency' => ['required', 'regex:/\A[A-Z]{3}\z/'],
@@ -64,7 +63,7 @@ final class DoctorLocationService
             abort_unless($services->count() === count($ids), 422, 'Service unavailable.');
             $workplace = DoctorWorkplace::create(['doctor_profile_id' => $profile->id, 'marketplace_hospital_id' => $hospital->id]);
             $workplace->checkups()->attach(collect($data['services'])->mapWithKeys(fn ($s) => [$s['id'] => ['price_override' => $s['price'], 'currency_override' => $s['currency'], 'is_active' => true]])->all());
-            app(AuditLogger::class)->log(request: $request, actor: $lockedActor, action: 'doctor.location.added', subject: $profile, riskLevel: 'high', before: null, after: ['workplace_id' => $workplace->id, 'hospital_public_id' => $hospital->public_id, 'services' => $data['services']], reason: $data['reason']);
+            app(AuditLogger::class)->log(request: $request, actor: $lockedActor, action: 'doctor.location.added', subject: $profile, riskLevel: 'high', before: null, after: ['workplace_id' => $workplace->id, 'hospital_public_id' => $hospital->public_id, 'services' => $data['services']], reason: $data['reason'] ?? null);
 
             return $practice->capture($lockedActor);
         }, 3);
@@ -76,9 +75,8 @@ final class DoctorLocationService
         $actor = $practice->actor($request->user());
         abort_unless($workplace->doctor_profile_id === $actor->doctorProfile->id, 404);
         abort_if(array_diff(array_keys($request->all()), ['expected_revision', 'services', 'reason', 'confirmed']), 422);
-        $request->merge(['reason' => trim((string) $request->input('reason', ''))]);
         $data = $request->validate([
-            'expected_revision' => ['required', 'regex:/\A[a-f0-9]{64}\z/'], 'reason' => ['required', 'string', 'max:1000'], 'confirmed' => ['required', 'accepted'],
+            'expected_revision' => ['required', 'regex:/\A[a-f0-9]{64}\z/'], 'reason' => ['nullable', 'string', 'max:1000'], 'confirmed' => ['required', 'accepted'],
             'services' => ['required', 'array', 'min:1', 'max:30'], 'services.*' => ['array:id,price,currency'],
             'services.*.id' => ['required', 'integer', 'distinct', 'min:1'], 'services.*.price' => ['required', 'integer', 'between:0,2147483647'],
             'services.*.currency' => ['required', 'regex:/\A[A-Z]{3}\z/'],
@@ -97,17 +95,18 @@ final class DoctorLocationService
             abort_unless($services->count() === count($ids), 422);
             // Updating defaults never rewrites slots or removes existing offerings/history.
             $existing = $target->checkups()->whereIn('checkups.id', $ids)->get()->keyBy('id');
-            $changed = collect($data['services'])->contains(function ($service) use ($existing): bool {
+            $changes = collect($data['services'])->filter(function ($service) use ($existing): bool {
                 $current = $existing->get($service['id']);
 
                 return ! $current || ! $current->pivot->is_active || $current->pivot->price_override === null
                     || (int) $current->pivot->price_override !== (int) $service['price'] || $current->pivot->currency_override !== $service['currency'];
             });
-            abort_unless($changed, 422, 'No service price changes.');
+            abort_if($changes->isEmpty(), 422, 'No service price changes.');
+            abort_if($changes->count() > 1 && trim($data['reason'] ?? '') === '', 422, 'A reason is required for bulk service price changes.');
             $target->checkups()->syncWithoutDetaching(collect($data['services'])->mapWithKeys(fn ($s) => [$s['id'] => ['price_override' => $s['price'], 'currency_override' => $s['currency'], 'is_active' => true]])->all());
             app(AuditLogger::class)->log(request: $request, actor: $locked, action: 'doctor.location.prices.updated', subject: $profile, riskLevel: 'high',
                 before: ['workplace_id' => $target->id, 'services' => $existing->map(fn ($s) => ['id' => $s->id, 'price' => $s->pivot->price_override === null ? null : (int) $s->pivot->price_override, 'currency' => $s->pivot->currency_override])->values()->all()],
-                after: ['workplace_id' => $target->id, 'services' => $data['services']], reason: $data['reason']);
+                after: ['workplace_id' => $target->id, 'services' => $data['services']], reason: $data['reason'] ?? null);
 
             return $practice->capture($locked);
         }, 3);

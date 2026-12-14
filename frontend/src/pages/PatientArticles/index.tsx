@@ -1,17 +1,21 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import Select, { defaultTheme } from "react-select";
 import { Container } from "reactstrap";
 import BreadCrumb from "../../Components/Common/BreadCrumb";
 import { useShellAuth } from "../../Layouts/ShellAuthContext";
 import {
   libraryQuerySchema,
-  patientImageUrl,
+  patientArticleCover,
   usePatientArticlesQuery,
-  usePatientArticleTermsQuery,
+  usePatientArticleCategoriesQuery,
   type PatientArticle,
 } from "../../modules/checkupino/patientArticles/api";
 import "./PatientArticles.css";
+import BookmarkButton from "./BookmarkButton";
+import RecommendationAnswerConfirmation from "./RecommendationAnswerConfirmation";
+import { usePersonalSuggestionsQuery } from "../../modules/checkupino/recommendations/api";
 
 export function PatientArticleAccess({ children }: { children: ReactNode }) {
   const { userProfile } = useShellAuth();
@@ -28,24 +32,30 @@ export function PatientArticleAccess({ children }: { children: ReactNode }) {
 export function ArticleCover({
   article,
   detail = false,
+  sizes = detail
+    ? "(min-width: 1200px) 850px, calc(100vw - 3rem)"
+    : "(min-width: 1200px) 20vw, (min-width: 768px) 25vw, 50vw",
 }: {
   article: PatientArticle;
   detail?: boolean;
+  sizes?: string;
 }) {
   const { t } = useTranslation();
   const [failedPath, setFailedPath] = useState<string | null>(null);
-  return article.thumbnail && failedPath !== article.thumbnail.content_path ? (
+  const cover = patientArticleCover(article);
+  return cover && failedPath !== cover.src ? (
     <img
-      src={patientImageUrl(
-        article.thumbnail.content_path,
-        article.id,
-        article.version_id,
-        article.content_language,
-      )}
-      alt={article.thumbnail.alt}
-      className={detail ? "img-thumbnail w-100 patient-article-cover" : "blog-img object-fit-cover"}
+      src={cover.src}
+      alt={cover.alt}
+      width={cover.width}
+      height={cover.height}
+      srcSet={cover.srcSet}
+      sizes={cover.srcSet ? sizes : undefined}
+      style={detail ? { maxWidth: cover.width } : undefined}
+      className={detail ? "img-thumbnail w-100 h-auto" : "w-100 h-auto"}
       loading="lazy"
-      onError={() => setFailedPath(article.thumbnail?.content_path ?? null)}
+      referrerPolicy={article.thumbnail ? undefined : "no-referrer"}
+      onError={() => setFailedPath(cover.src)}
     />
   ) : (
     <figure
@@ -54,6 +64,116 @@ export function ArticleCover({
     >
       <i className="ri-article-line fs-1" aria-hidden="true" />
     </figure>
+  );
+}
+
+export function ArticleCard({
+  article,
+  to,
+  children,
+  actions,
+  showTerms = true,
+  coverSizes,
+}: {
+  article: PatientArticle;
+  to: string;
+  children?: ReactNode;
+  actions?: ReactNode;
+  showTerms?: boolean;
+  coverSizes?: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <article
+      className="card overflow-hidden blog-grid-card h-100 mb-0"
+      lang={article.content_language}
+      dir={article.content_language === "fa" ? "rtl" : "ltr"}
+    >
+      <Link
+        className="d-block position-relative overflow-hidden"
+        to={to}
+        aria-label={t("patientArticles.openArticle", { title: article.title })}
+      >
+        <ArticleCover article={article} sizes={coverSizes} />
+      </Link>
+      <div className="card-body article-card-body d-flex flex-column p-2 p-lg-3">
+        {showTerms && (
+          <div className="d-flex gap-1 flex-wrap mb-2">
+            {article.categories.map((term) => (
+              <span key={term.id} className="badge bg-primary-subtle text-primary">
+                {term.label}
+              </span>
+            ))}
+          </div>
+        )}
+        <h5 className="card-title">
+          <Link className="text-reset" to={to}>
+            {article.title}
+          </Link>
+        </h5>
+        {showTerms && article.tags.length > 0 && (
+          <div className="d-flex gap-1 flex-wrap mb-2">
+            {article.tags.map((term) => (
+              <span key={term.id} className="badge bg-success-subtle text-success">
+                {term.label}
+              </span>
+            ))}
+          </div>
+        )}
+        {article.summary && <p className="text-muted mb-2">{article.summary}</p>}
+        {children}
+        {article.fallback_used && (
+          <p className="small text-muted">
+            {t("patientArticles.fallback", {
+              language: t(`patientArticles.language.${article.content_language}`),
+            })}
+          </p>
+        )}
+        <div className="article-card-actions d-flex align-items-start justify-content-between gap-1 mt-auto pt-2">
+          <Link className="btn btn-primary btn-sm d-inline-flex align-items-center gap-1" to={to}>
+            {t("patientArticles.read")} <i className="ri-arrow-right-up-line" aria-hidden="true" />
+          </Link>
+          {actions}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+export function ArticleSearchField({
+  value,
+  onChange,
+  className = "col-md-4",
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  className?: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className={className}>
+      <label className="visually-hidden" htmlFor="article-search">
+        {t("patientArticles.search")}
+      </label>
+      <div className="input-group">
+        <input
+          id="article-search"
+          type="search"
+          className="form-control"
+          placeholder={t("patientArticles.search")}
+          value={value}
+          maxLength={120}
+          onChange={(event) => onChange(event.target.value)}
+        />
+        <button
+          type="submit"
+          className="btn btn-soft-primary"
+          aria-label={t("patientArticles.search")}
+        >
+          <i className="ri-search-line" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -79,94 +199,69 @@ export function ArticleStatus({
   ) : null;
 }
 
-function TermFilter({
-  kind,
+type CategoryOption = { id: string; label: string };
+
+const categoryPickerTheme = {
+  ...defaultTheme,
+  colors: {
+    ...defaultTheme.colors,
+    neutral0: "var(--vz-secondary-bg)",
+    neutral20: "var(--vz-border-color)",
+    neutral30: "var(--vz-border-color)",
+    neutral50: "var(--vz-secondary-color)",
+    neutral80: "var(--vz-body-color)",
+    primary: "var(--vz-primary)",
+    primary25: "var(--vz-tertiary-bg)",
+  },
+};
+
+function CategoryFilter({
   value,
   onChange,
   language,
 }: {
-  kind: "category" | "tag";
   value?: string;
   onChange: (value: string) => void;
   language: "en" | "fa";
 }) {
   const { t } = useTranslation();
-  const [q, setQ] = useState(""),
-    [search, setSearch] = useState(""),
-    [page, setPage] = useState(1);
-  const result = usePatientArticleTermsQuery(
-    { kind, q: search, page, language },
-    { refetchOnMountOrArgChange: true },
-  );
-  const label = t(`patientArticles.${kind}`);
+  const result = usePatientArticleCategoriesQuery(language);
+  const options = result.currentData ?? [];
+  const selected = value
+    ? (options.find((term) => term.id === value) ?? {
+        id: value,
+        label: t("patientArticles.selectedFilter"),
+      })
+    : null;
   return (
-    <div className="col-md-4">
-      <label className="form-label" htmlFor={`article-${kind}`}>
-        {label}
+    <div className="col-md-5">
+      <label className="visually-hidden" htmlFor="article-category">
+        {t("patientArticles.category")}
       </label>
-      <div className="input-group mb-2">
-        <input
-          aria-label={t("patientArticles.findTerm", { kind: label })}
-          className="form-control"
-          value={q}
-          maxLength={120}
-          onChange={(event) => setQ(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              setSearch(q);
-              setPage(1);
-            }
-          }}
-        />
+      <Select<CategoryOption, false>
+        inputId="article-category"
+        instanceId="article-category"
+        classNamePrefix="article-category"
+        isClearable
+        isRtl={language === "fa"}
+        isLoading={result.isFetching}
+        options={options}
+        value={selected}
+        getOptionValue={(term: CategoryOption) => term.id}
+        placeholder={t("patientArticles.allCategories")}
+        noOptionsMessage={() => t("patientArticles.noResults")}
+        loadingMessage={() => t("patientArticles.loading")}
+        onChange={(term: CategoryOption | null) => onChange(term?.id ?? "")}
+        theme={categoryPickerTheme}
+      />
+      {result.isError && (
         <button
           type="button"
-          className="btn btn-light"
-          onClick={() => {
-            setSearch(q);
-            setPage(1);
-          }}
+          className="btn btn-link btn-sm px-0"
+          onClick={() => void result.refetch()}
         >
-          {t("patientArticles.search")}
+          {t("patientArticles.retry")}
         </button>
-      </div>
-      <select
-        id={`article-${kind}`}
-        className="form-select"
-        value={value ?? ""}
-        onChange={(event) => onChange(event.target.value)}
-        disabled={result.isFetching}
-      >
-        <option value="">{t("patientArticles.all")}</option>
-        {value && !result.currentData?.items.some((term) => term.id === value) && (
-          <option value={value}>{t("patientArticles.selectedFilter")}</option>
-        )}
-        {result.currentData?.items.map((term) => (
-          <option key={term.id} value={term.id}>
-            {term.label}
-          </option>
-        ))}
-      </select>
-      {result.isError && <small role="alert">{t("patientArticles.unavailable")}</small>}
-      {result.currentData && result.currentData.pagination.last_page > 1 && (
-        <div className="d-flex gap-2 mt-1">
-          <button
-            type="button"
-            className="btn btn-light btn-sm"
-            disabled={page <= 1 || result.isFetching}
-            onClick={() => setPage(page - 1)}
-          >
-            {t("patientArticles.previous")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-light btn-sm"
-            disabled={page >= result.currentData.pagination.last_page || result.isFetching}
-            onClick={() => setPage(page + 1)}
-          >
-            {t("patientArticles.next")}
-          </button>
-        </div>
       )}
     </div>
   );
@@ -181,11 +276,22 @@ function Library() {
   useEffect(() => {
     document.title = t("patientArticles.title");
   }, [t]);
-  const query = parsed.success ? { ...parsed.data, language } : { language };
+  const personal = parsed.success && parsed.data.recommended === "1";
+  const assigned = parsed.success && parsed.data.assigned === "1";
+  const query = parsed.success
+    ? { ...parsed.data, recommended: undefined, language }
+    : { language };
   const result = usePatientArticlesQuery(query, {
-    skip: !parsed.success,
+    skip: !parsed.success || personal,
     refetchOnMountOrArgChange: true,
   });
+  const suggestions = usePersonalSuggestionsQuery(
+    { language },
+    { skip: !personal, refetchOnMountOrArgChange: true, refetchOnFocus: true },
+  );
+  const fetching = personal ? suggestions.isFetching : result.isFetching;
+  const failed = personal ? suggestions.isError : result.isError;
+  const retry = personal ? suggestions.refetch : result.refetch;
   const set = (name: string, value: string) => {
     const next = new URLSearchParams(parameters);
     next.delete("page");
@@ -197,167 +303,174 @@ function Library() {
     event.preventDefault();
     set("q", search.trim());
   };
-  const data = result.currentData;
-  const filtered = parameters.has("q") || parameters.has("category_id") || parameters.has("tag_id");
+  const data = personal
+    ? suggestions.currentData && {
+        items: suggestions.currentData.items.map((item) => item.article),
+        pagination: {
+          current_page: 1,
+          last_page: 1,
+          per_page: 6,
+          total: suggestions.currentData.items.length,
+        },
+      }
+    : result.currentData;
+  const hasSearchFilters =
+    parameters.has("q") || parameters.has("category_id") || parameters.has("tag_id");
+  const filtered = hasSearchFilters || parameters.has("bookmarked") || assigned;
   return (
     <div className="page-content patient-articles">
       <Container fluid>
-        <BreadCrumb title={t("patientArticles.title")} pageTitle={t("navigation.content")} />
-        <form onSubmit={submit} className="row g-3 mb-4">
-          <div className="col-md-4">
-            <label className="form-label" htmlFor="article-search">
-              {t("patientArticles.search")}
-            </label>
-            <div className="input-group">
-              <input
-                id="article-search"
-                type="search"
-                className="form-control"
-                value={search}
-                maxLength={120}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-              <button type="submit" className="btn btn-primary">
-                {t("patientArticles.search")}
-              </button>
-            </div>
+        <BreadCrumb
+          title={t(
+            personal
+              ? "recommendationRules.forYou"
+              : assigned
+                ? "articleAssignments.fromDoctors"
+                : parameters.has("bookmarked")
+                  ? "patientArticles.saved"
+                  : "patientArticles.title",
+          )}
+          pageTitle={t("navigation.content")}
+        />
+        <div className="card">
+          <div className="card-body p-3">
+            <nav className="nav nav-pills flex-wrap gap-1" aria-label={t("patientArticles.title")}>
+              <Link
+                className={`nav-link ${!personal && !assigned && !parameters.has("bookmarked") ? "active" : ""}`}
+                to="/my/articles"
+              >
+                {t("patientArticles.all")}
+              </Link>
+              <Link
+                className={`nav-link ${parameters.has("bookmarked") ? "active" : ""}`}
+                to="/my/articles?bookmarked=1"
+              >
+                {t("patientArticles.saved")}
+              </Link>
+              <Link className={`nav-link ${assigned ? "active" : ""}`} to="/my/articles?assigned=1">
+                {t("articleAssignments.fromDoctors")}
+              </Link>
+            </nav>
+            {!personal && (
+              <form onSubmit={submit} className="row g-2 align-items-start mt-1">
+                <ArticleSearchField className="col-md" value={search} onChange={setSearch} />
+                <CategoryFilter
+                  value={parsed.success ? parsed.data.category_id : undefined}
+                  language={language}
+                  onChange={(value) => set("category_id", value)}
+                />
+                {(hasSearchFilters || search || !parsed.success) && (
+                  <div className="col-auto">
+                    <button
+                      type="button"
+                      className="btn btn-light"
+                      onClick={() => {
+                        setSearch("");
+                        setParameters(
+                          assigned
+                            ? { assigned: "1" }
+                            : parameters.has("bookmarked")
+                              ? { bookmarked: "1" }
+                              : {},
+                        );
+                      }}
+                    >
+                      {t("patientArticles.reset")}
+                    </button>
+                  </div>
+                )}
+              </form>
+            )}
           </div>
-          <TermFilter
-            kind="category"
-            value={parsed.success ? parsed.data.category_id : undefined}
-            language={language}
-            onChange={(value) => set("category_id", value)}
-          />
-          <TermFilter
-            kind="tag"
-            value={parsed.success ? parsed.data.tag_id : undefined}
-            language={language}
-            onChange={(value) => set("tag_id", value)}
-          />
-          <div>
-            <button type="button" className="btn btn-light" onClick={() => setParameters({})}>
-              {t("patientArticles.reset")}
-            </button>
-          </div>
-        </form>
+        </div>
         {!parsed.success ? (
           <p role="alert" className="alert alert-warning">
             {t("patientArticles.invalidQuery")}
           </p>
         ) : (
           <>
-            <ArticleStatus
-              loading={result.isFetching}
-              error={result.isError}
-              retry={result.refetch}
-            />
-            {!result.isFetching && !result.isError && data && (
+            <ArticleStatus loading={fetching} error={failed} retry={retry} />
+            {personal && !failed && suggestions.currentData?.answer_confirmation_required && (
+              <RecommendationAnswerConfirmation onConfirmed={() => void suggestions.refetch()} />
+            )}
+            {!fetching && !failed && data && (
               <>
                 {data.items.length === 0 ? (
                   <p className="alert alert-info">
-                    {t(filtered ? "patientArticles.noResults" : "patientArticles.empty")}
+                    {t(
+                      personal
+                        ? `recommendationRules.personalStates.${suggestions.currentData?.state}`
+                        : parameters.has("bookmarked")
+                          ? "patientArticles.savedEmpty"
+                          : assigned && !hasSearchFilters
+                            ? "articleAssignments.empty"
+                            : filtered
+                              ? "patientArticles.noResults"
+                              : "patientArticles.empty",
+                    )}
                   </p>
                 ) : (
-                  <div className="row">
+                  <div className="row row-cols-2 row-cols-md-4 row-cols-xl-5 g-2 g-lg-3 mb-4">
                     {data.items.map((article) => (
-                      <div key={article.id} className="col-xxl-3 col-lg-6">
-                        <article
-                          className="card overflow-hidden blog-grid-card"
-                          lang={article.content_language}
-                          dir={article.content_language === "fa" ? "rtl" : "ltr"}
+                      <div className="col" key={article.id}>
+                        <ArticleCard
+                          article={article}
+                          to={`/my/articles/${article.id}${parameters.size ? `?${parameters}` : ""}`}
+                          actions={<BookmarkButton articleId={article.id} />}
                         >
-                          <div className="position-relative overflow-hidden">
-                            <ArticleCover article={article} />
-                          </div>
-                          <div className="card-body">
-                            <div className="d-flex gap-1 flex-wrap mb-2">
-                              {article.categories.map((term) => (
-                                <span
-                                  key={term.id}
-                                  className="badge bg-primary-subtle text-primary"
+                          {personal &&
+                            suggestions.currentData?.items
+                              .filter((item) => item.article.id === article.id)
+                              .map((item) => (
+                                <p
+                                  key={item.article.id}
+                                  className="small text-muted"
+                                  lang={item.explanation_language}
+                                  dir={item.explanation_language === "fa" ? "rtl" : "ltr"}
                                 >
-                                  {term.label}
-                                </span>
+                                  {item.explanation}
+                                </p>
                               ))}
-                            </div>
-                            <h5 className="card-title">
-                              <Link
-                                className="text-reset"
-                                to={`/my/articles/${article.id}${parameters.size ? `?${parameters}` : ""}`}
-                              >
-                                {article.title}
-                              </Link>
-                            </h5>
-                            {article.tags.length > 0 && (
-                              <div className="d-flex gap-1 flex-wrap mb-2">
-                                {article.tags.map((term) => (
-                                  <span
-                                    key={term.id}
-                                    className="badge bg-success-subtle text-success"
-                                  >
-                                    {term.label}
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-                            {article.summary && (
-                              <p className="text-muted mb-2">{article.summary}</p>
-                            )}
-                            {article.fallback_used && (
-                              <p className="small text-muted">
-                                {t("patientArticles.fallback", {
-                                  language: t(
-                                    `patientArticles.language.${article.content_language}`,
-                                  ),
-                                })}
-                              </p>
-                            )}
-                            <Link
-                              className="link link-primary text-decoration-underline link-offset-1"
-                              to={`/my/articles/${article.id}${parameters.size ? `?${parameters}` : ""}`}
-                            >
-                              {t("patientArticles.read")}{" "}
-                              <i className="ri-arrow-right-up-line" aria-hidden="true" />
-                            </Link>
-                          </div>
-                        </article>
+                        </ArticleCard>
                       </div>
                     ))}
                   </div>
                 )}
-                <div className="d-flex align-items-center flex-wrap gap-2 mb-4">
-                  <span>
-                    {t("patientArticles.page", {
-                      page: data.pagination.current_page.toLocaleString(language),
-                      pages: data.pagination.last_page.toLocaleString(language),
-                      total: data.pagination.total.toLocaleString(language),
-                    })}
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn-light"
-                    disabled={data.pagination.current_page <= 1}
-                    onClick={() => {
-                      const next = new URLSearchParams(parameters);
-                      next.set("page", String(data.pagination.current_page - 1));
-                      setParameters(next);
-                    }}
-                  >
-                    {t("patientArticles.previous")}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-light"
-                    disabled={data.pagination.current_page >= data.pagination.last_page}
-                    onClick={() => {
-                      const next = new URLSearchParams(parameters);
-                      next.set("page", String(data.pagination.current_page + 1));
-                      setParameters(next);
-                    }}
-                  >
-                    {t("patientArticles.next")}
-                  </button>
-                </div>
+                {data.pagination.last_page > 1 && (
+                  <div className="d-flex align-items-center flex-wrap gap-2 mb-4">
+                    <span>
+                      {t("patientArticles.page", {
+                        page: data.pagination.current_page.toLocaleString(language),
+                        pages: data.pagination.last_page.toLocaleString(language),
+                        total: data.pagination.total.toLocaleString(language),
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-light"
+                      disabled={data.pagination.current_page <= 1}
+                      onClick={() => {
+                        const next = new URLSearchParams(parameters);
+                        next.set("page", String(data.pagination.current_page - 1));
+                        setParameters(next);
+                      }}
+                    >
+                      {t("patientArticles.previous")}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-light"
+                      disabled={data.pagination.current_page >= data.pagination.last_page}
+                      onClick={() => {
+                        const next = new URLSearchParams(parameters);
+                        next.set("page", String(data.pagination.current_page + 1));
+                        setParameters(next);
+                      }}
+                    >
+                      {t("patientArticles.next")}
+                    </button>
+                  </div>
+                )}
               </>
             )}
           </>

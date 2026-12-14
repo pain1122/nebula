@@ -12,15 +12,9 @@ class AuditLogger
 {
     /** @var array<string, list<string>> */
     private const SNAPSHOT_ALLOWLISTS = [
-        'recommendation.draft_saved' => ['id', 'version', 'state', 'content_hash', 'action_key', 'request_hash'],
-        'recommendation.submit' => ['id', 'version', 'state', 'action_key', 'request_hash'],
-        'recommendation.approve' => ['id', 'version', 'state', 'action_key', 'request_hash'],
-        'recommendation.reject' => ['id', 'version', 'state', 'action_key', 'request_hash'],
-        'recommendation.withdraw' => ['id', 'version', 'state', 'action_key', 'request_hash'],
-        'recommendation.publish' => ['id', 'version', 'state', 'action_key', 'request_hash'],
-        'recommendation.retire' => ['id', 'version', 'state', 'action_key', 'request_hash'],
-        'recommendation.grant' => ['id', 'scope', 'action_key', 'request_hash'],
-        'recommendation.revoke' => ['id', 'scope', 'action_key', 'request_hash'],
+        'patient.article.bookmark.updated' => ['saved'],
+        'doctor.patient.article_assignment.updated' => ['article_id', 'assigned'],
+        'recommendation.rule_saved' => ['id', 'slug', 'enabled', 'revision', 'content_hash', 'action_key', 'request_hash'],
         'admin.article_media.uploaded' => ['id', 'status', 'revision', 'checksum_sha256', 'mime_type', 'size_bytes'],
         'admin.article_media.validated' => ['id', 'status', 'revision', 'checksum_sha256', 'mime_type', 'size_bytes'],
         'admin.article_media.validation_failed' => ['id', 'status', 'revision', 'checksum_sha256', 'mime_type', 'size_bytes'],
@@ -41,7 +35,8 @@ class AuditLogger
         'admin.article_term.created' => ['id', 'version_id', 'kind', 'slug', 'version', 'is_active', 'parent_id'],
         'admin.article_term.updated' => ['id', 'version_id', 'kind', 'slug', 'version', 'is_active', 'parent_id'],
         'admin.article_term.retired' => ['id', 'version_id', 'kind', 'slug', 'version', 'is_active', 'parent_id'],
-        'patient.health.updated' => ['snapshot_id', 'version', 'schema_version', 'changed_count', 'observation_count'],
+        'patient.health.updated' => ['snapshot_id', 'version', 'schema_version', 'changed_count', 'observation_count', 'recommendation_answers_confirmed'],
+        'patient.intake.submitted' => ['questionnaire_id', 'version'],
         'admin.hospital.created' => ['public_id', 'name', 'is_active'],
         'admin.hospital.updated' => ['public_id', 'name', 'is_active'],
         'admin.doctor.onboarded' => ['verified', 'specialty_id', 'fee', 'experience_years'],

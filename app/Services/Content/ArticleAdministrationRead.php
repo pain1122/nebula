@@ -4,6 +4,7 @@ namespace App\Services\Content;
 
 use App\Models\Article;
 use App\Models\User;
+use App\Services\Content\Import\SapibaArticlePresentation;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -13,7 +14,8 @@ final class ArticleAdministrationRead
 {
     private array $versions = [];
 
-    public function __construct(private readonly ArticleSnapshots $snapshots, private readonly ArticleContent $content) {}
+    public function __construct(private readonly ArticleSnapshots $snapshots, private readonly ArticleContent $content,
+        private readonly SapibaArticlePresentation $sapiba) {}
 
     public function read(Request $request, string $operation, ?string $id = null, ?string $versionId = null): array
     {
@@ -30,6 +32,14 @@ final class ArticleAdministrationRead
             abort_unless($actor !== null && $actor->permitsAuthentication(), 403);
             $actor->setRelation('roles', $actor->roles()->sharedLock()->get());
             abort_unless($actor->canAccessAdminPanel(), 403);
+            if ($operation === 'source_thumbnail') {
+                $this->query($request);
+                $article = $this->articleRow($id);
+                $image = $this->sapiba->openLocalThumbnail($article->public_id, $versionId);
+                abort_unless($image !== null, 404);
+
+                return $image;
+            }
             $result = match ($operation) {
                 'articles' => $this->articles($request),
                 'article' => $this->articleDetail($request, $id),

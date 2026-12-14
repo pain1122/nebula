@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
+  useController,
   useForm,
   type FieldError,
   type FieldPath,
@@ -12,7 +13,7 @@ import { z } from "zod";
 
 import type { ServerValidationResult } from "./serverValidation";
 
-export { z };
+export { useController, z };
 
 export const useSchemaForm = <Input extends FieldValues, Output extends FieldValues>(
   schema: z.ZodType<Output, Input>,

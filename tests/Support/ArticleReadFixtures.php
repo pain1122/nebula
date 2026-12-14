@@ -11,13 +11,13 @@ use Illuminate\Support\Str;
 /** Direct fixtures only inside the guarded memory database; not writer/publication acceptance. */
 trait ArticleReadFixtures
 {
-    private function termFixture(User $actor, string $kind = 'topic', string $slug = 'heart-health', string $label = 'Heart health'): object
+    private function termFixture(User $actor, string $kind = 'topic', string $slug = 'heart-health', string $label = 'Heart health', ?object $parent = null): object
     {
         $id = DB::table('article_terms')->insertGetId(['public_id' => strtolower((string) Str::ulid()), 'kind' => $kind, 'slug' => $slug,
-            'current_version' => 1, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+            'current_version' => 1, 'is_active' => true, 'parent_id' => $parent?->id, 'created_at' => now(), 'updated_at' => now()]);
         DB::table('article_term_versions')->insert(['public_id' => strtolower((string) Str::ulid()), 'term_id' => $id,
             'version' => 1, 'schema_version' => 1, 'labels' => json_encode(['en' => $label, 'fa' => 'سلامت قلب'], JSON_THROW_ON_ERROR),
-            'descriptions' => '{}', 'is_active' => true, 'actor_user_id' => $actor->id, 'recorded_at' => now()]);
+            'descriptions' => '{}', 'is_active' => true, 'parent_id' => $parent?->id, 'actor_user_id' => $actor->id, 'recorded_at' => now()]);
 
         return DB::table('article_terms')->find($id);
     }

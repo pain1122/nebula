@@ -68,8 +68,8 @@ class AdminUserAuditTest extends TestCase
             ->actingAsStatefulAdmin($admin)
             ->withSession($this->recentPasswordConfirmation())
             ->putJson('/api/admin/users/'.$target->id, [
-                'role' => UserRole::Doctor->value,
-                'first_name' => 'Updated', 'last_name' => 'Display', 'reason' => 'Synthetic role correction',
+                'role' => UserRole::Patient->value,
+                'first_name' => 'Updated', 'last_name' => 'Display',
                 'expected_revision' => app(\App\Services\PanelProfileService::class)->revision($target),
                 'patient_status' => 'active',
             ]);
@@ -85,8 +85,9 @@ class AdminUserAuditTest extends TestCase
         $this->assertSame('Updated', $event->after['first_name']);
         $this->assertSame('before-audit@example.test', $target->fresh()->email);
         $this->assertSame([UserRole::Patient->value], $event->before['roles']);
-        $this->assertSame([UserRole::Doctor->value], $event->after['roles']);
-        $this->assertNull($event->after['patient_status']);
+        $this->assertSame([UserRole::Patient->value], $event->after['roles']);
+        $this->assertSame('free', $event->before['patient_status']);
+        $this->assertSame('active', $event->after['patient_status']);
     }
 
     public function test_admin_user_create_rolls_back_when_audit_write_fails(): void

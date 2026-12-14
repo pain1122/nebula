@@ -61,27 +61,30 @@ class AdminCatalogMutationTest extends TestCase
             $id = $this->postJson('/api/admin/'.$kind, $body)->assertCreated()->json('data.id');
             $this->postJson('/api/admin/'.$kind, $body)->assertConflict();
             $change = $this->payload($kind, $id);
+            unset($change['reason']);
             $change[$kind === 'checkups' ? 'title' : 'name'] = 'Updated synthetic '.$kind;
             $this->putJson('/api/admin/'.$kind.'/'.$id, $change)->assertOk();
         }
         $this->assertDatabaseCount('audit_events', 6);
         $this->assertSame(1234567, Checkup::first()->price);
-        $this->assertTrue(AuditEvent::all()->every(fn ($event) => $event->reason === 'Synthetic policy acceptance.' && $event->batch_id && $event->after));
+        $this->assertTrue(AuditEvent::all()->every(fn ($event) => $event->batch_id && $event->after));
+        $this->assertSame(3, AuditEvent::where('reason', 'Synthetic policy acceptance.')->count());
+        $this->assertSame(3, AuditEvent::whereNull('reason')->count());
     }
 
-    public function test_mutations_require_password_reason_confirmation_revision_and_strict_fields(): void
+    public function test_mutations_require_password_confirmation_revision_and_strict_fields(): void
     {
         $this->actor();
         $body = $this->payload('checkups');
         $this->withSession(['auth.password_confirmed_at' => 0])->postJson('/api/admin/checkups', $body)->assertStatus(423);
         $this->withSession(['auth.password_confirmed_at' => time()]);
-        foreach (['reason', 'confirmed', 'expected_revision'] as $key) {
+        foreach (['confirmed', 'expected_revision'] as $key) {
             $missing = $body;
             unset($missing[$key]);
             $this->postJson('/api/admin/checkups', $missing)->assertUnprocessable();
         }
         $this->postJson('/api/admin/checkups', $body + ['deleted_at' => now()->toISOString()])->assertUnprocessable();
-        $this->postJson('/api/admin/checkups', array_replace($body, ['reason' => '   ']))->assertUnprocessable();
+        $this->postJson('/api/admin/checkups', array_replace($body, ['reason' => []]))->assertUnprocessable();
         $this->assertDatabaseCount('checkups', 0);
         $this->assertDatabaseCount('audit_events', 0);
     }
@@ -142,7 +145,11 @@ class AdminCatalogMutationTest extends TestCase
         $leaf = Specialty::factory()->create(['parent_id' => $parent->id, 'level' => 2]);
         $this->putJson('/api/admin/specialties/'.$root->id, $this->payload('specialties', $root->id) + ['parent_id' => $leaf->id])->assertUnprocessable();
         $newRoot = Specialty::factory()->create();
-        $this->putJson('/api/admin/specialties/'.$root->id, $this->payload('specialties', $root->id) + ['parent_id' => $newRoot->id])->assertOk();
+        $body = $this->payload('specialties', $root->id) + ['parent_id' => $newRoot->id];
+        $missing = $body;
+        unset($missing['reason']);
+        $this->putJson('/api/admin/specialties/'.$root->id, $missing)->assertUnprocessable()->assertJsonValidationErrors('reason');
+        $this->putJson('/api/admin/specialties/'.$root->id, $body)->assertOk();
         $this->assertSame(1, $root->fresh()->level);
         $this->assertSame(2, $parent->fresh()->level);
         $this->assertSame(3, $leaf->fresh()->level);

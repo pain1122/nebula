@@ -167,7 +167,7 @@ const click = async (name: string) =>
     );
 async function chooseReschedule() {
   await click("Reschedule appointment");
-  await screen.findByRole("option", { name: /2026/ });
+  await screen.findByRole("option", { name: /1405/ });
   fireEvent.change(screen.getByLabelText("Replacement appointment"), {
     target: { value: slot.slot_id },
   });
@@ -451,7 +451,7 @@ describe("reservation action controls", () => {
     await waitFor(() => expect(execute.mock.lastCall?.[0].query?.page).toBe(2));
     expect(screen.getByLabelText("Replacement appointment")).toHaveValue("");
     const count = execute.mock.calls.length;
-    fireEvent.change(screen.getByLabelText("To date"), { target: { value: "2026-12-01" } });
+    fireEvent.change(screen.getByLabelText("To date"), { target: { value: "1405/09/10" } });
     expect(await screen.findByRole("alert")).toHaveTextContent("31 days");
     expect(execute.mock.calls).toHaveLength(count);
     expect(writes()).toHaveLength(0);

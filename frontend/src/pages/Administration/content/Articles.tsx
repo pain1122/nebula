@@ -31,10 +31,27 @@ import {
   readContent,
   validateArticle,
   versionSchema,
+  type Article,
   type EditorialAction,
 } from "../../../modules/checkupino/content/api";
 import { Dialog } from "../../../modules/checkupino/overlays";
 import { useDirectAction } from "../../../modules/checkupino/content/useDirectAction";
+import { sourceThumbnail } from "../../../modules/checkupino/content/media";
+
+function listThumbnail(article: Article, compact = false) {
+  const cover = sourceThumbnail(article);
+  return cover ? (
+    <img
+      className={compact ? "rounded flex-shrink-0" : "d-block img-fluid rounded-top"}
+      {...cover}
+      sizes={cover.srcSet ? (compact ? "48px" : "(min-width: 1200px) 25vw, 50vw") : undefined}
+      style={compact ? { maxWidth: 48, maxHeight: 36, width: "auto", height: "auto" } : undefined}
+      alt=""
+      loading="lazy"
+      referrerPolicy="origin"
+    />
+  ) : null;
+}
 
 const states = [
   "all",
@@ -252,12 +269,14 @@ function ArticleListSession() {
           {result.data?.data.map((row) => (
             <Col xl={4} md={6} key={row.id}>
               <Card className="h-100">
-                <div
-                  className="bg-primary-subtle text-primary text-center py-4 rounded-top"
-                  aria-label={t("content.coverPlaceholder")}
-                >
-                  <span className="display-5 ri-article-line" aria-hidden="true" />
-                </div>
+                {listThumbnail(row) ?? (
+                  <div
+                    className="bg-primary-subtle text-primary text-center py-4 rounded-top"
+                    aria-label={t("content.coverPlaceholder")}
+                  >
+                    <span className="display-5 ri-article-line" aria-hidden="true" />
+                  </div>
+                )}
                 <CardBody className="d-flex flex-column">
                   <div className="d-flex flex-wrap gap-2 mb-3">
                     <span className="badge bg-primary-subtle text-primary">
@@ -317,7 +336,12 @@ function ArticleListSession() {
                   {result.data.data.map((row) => (
                     <tr key={row.id}>
                       <td aria-label={title(row)}>
-                        <Link aria-label={title(row)} to={`/articles/${row.id}`}>
+                        <Link
+                          className="d-flex align-items-center gap-2"
+                          aria-label={title(row)}
+                          to={`/articles/${row.id}`}
+                        >
+                          {listThumbnail(row, true)}
                           <bdi>{title(row) === "—" ? t("content.untitled") : title(row)}</bdi>
                         </Link>
                       </td>
@@ -373,6 +397,7 @@ function EditorialModal({
   id,
   action,
   source,
+  sapibaImported,
   onClose,
   onSaved,
   onUncertain,
@@ -380,6 +405,7 @@ function EditorialModal({
   readonly id: string;
   readonly action: EditorialAction;
   readonly source?: string;
+  readonly sapibaImported?: boolean;
   readonly onClose: () => void;
   readonly onSaved: () => void;
   readonly onUncertain: () => void;
@@ -446,6 +472,7 @@ function EditorialModal({
           <Preview
             key={(context.source ?? context.current.working).id}
             version={context.source ?? context.current.working}
+            sapibaImported={sapibaImported}
           />
         </>
       ) : null}
@@ -455,12 +482,14 @@ function EditorialModal({
 function VersionPreview({
   id,
   version,
+  sapibaImported,
   onClose,
   onRecover,
   recoverable,
 }: {
   readonly id: string;
   readonly version: string;
+  readonly sapibaImported?: boolean;
   readonly onClose: () => void;
   readonly onRecover: () => void;
   readonly recoverable: boolean;
@@ -481,7 +510,7 @@ function VersionPreview({
         <>
           <p>{t("content.versionNumber", { version: result.data.version })}</p>
           <ContentDate value={result.data.recorded_at} />
-          <Preview version={result.data} />
+          <Preview version={result.data} sapibaImported={sapibaImported} />
         </>
       ) : null}
       <div className="d-flex flex-wrap gap-2 mt-3">
@@ -503,12 +532,14 @@ function VersionPreview({
 function ArticleHistory({
   id,
   workingVersion,
+  sapibaImported,
   archived,
   uncertain,
   onAction,
 }: {
   readonly id: string;
   readonly workingVersion: number;
+  readonly sapibaImported?: boolean;
   readonly archived: boolean;
   readonly uncertain: boolean;
   readonly onAction: (source: string) => void;
@@ -640,6 +671,7 @@ function ArticleHistory({
           <VersionPreview
             id={id}
             version={preview.id}
+            sapibaImported={sapibaImported}
             recoverable={
               !archived && !uncertain && (preview.version === 0 || preview.version < workingVersion)
             }
@@ -868,6 +900,8 @@ function WorkspaceSession({ id }: { readonly id: string }) {
               <Preview
                 key={(showPublished && row.published ? row.published : row.working).id}
                 version={showPublished && row.published ? row.published : row.working}
+                sourceThumbnail={sourceThumbnail(row)}
+                sapibaImported={row.sapiba_imported}
               />
             </CardBody>
           </Card>
@@ -875,6 +909,7 @@ function WorkspaceSession({ id }: { readonly id: string }) {
             key={id + ":" + epoch}
             id={id}
             workingVersion={row.working.version}
+            sapibaImported={row.sapiba_imported}
             archived={!!row.archived_at}
             uncertain={uncertain || direct.busy || direct.uncertain}
             onAction={(source) => setAction({ action: "copy_version", source })}
@@ -886,6 +921,7 @@ function WorkspaceSession({ id }: { readonly id: string }) {
           id={id}
           action={action.action}
           source={action.source}
+          sapibaImported={row?.sapiba_imported}
           onClose={() => setAction(null)}
           onSaved={saved}
           onUncertain={() => setUncertain(true)}

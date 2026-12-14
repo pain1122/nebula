@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Api\ApiController;
 use App\Services\Content\ArticleAdministrationRead;
+use App\Services\Content\Import\SapibaArticlePresentation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
@@ -20,6 +21,11 @@ final class ArticleReadController extends ApiController
     public function show(Request $request, ArticleAdministrationRead $reader, string $articleId)
     {
         return $this->respond($request, $reader, 'article', $articleId);
+    }
+
+    public function sourceThumbnail(Request $request, ArticleAdministrationRead $reader, string $articleId, string $assetId)
+    {
+        return $this->respond($request, $reader, 'source_thumbnail', $articleId, $assetId);
     }
 
     public function versions(Request $request, ArticleAdministrationRead $reader, string $articleId)
@@ -60,6 +66,23 @@ final class ArticleReadController extends ApiController
                 abort_unless(Schema::hasTable($table), 503);
             }
             $result = $reader->read($request, $operation, $id, $versionId);
+            if ($operation === 'source_thumbnail') {
+                return response()->stream(function () use ($result) {
+                    try {
+                        fpassthru($result['stream']);
+                    } finally {
+                        fclose($result['stream']);
+                    }
+                }, 200, ['Content-Type' => $result['mime'], 'Content-Length' => (string) $result['bytes'],
+                    'X-Content-Type-Options' => 'nosniff', 'Content-Security-Policy' => "default-src 'none'; sandbox",
+                    'Content-Disposition' => 'inline']);
+            }
+            if ($operation === 'articles' || $operation === 'article') {
+                $presentation = app(SapibaArticlePresentation::class);
+                $result['data'] = $operation === 'article'
+                    ? $presentation->withSourcePresentation($result['data'])
+                    : array_map($presentation->withSourcePresentation(...), $result['data']);
+            }
 
             return $this->successResponse(data: $result['data'], meta: $result['meta']);
         } catch (ValidationException) {

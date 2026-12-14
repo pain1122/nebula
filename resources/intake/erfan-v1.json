@@ -1,0 +1,507 @@
+{
+  "title": "ارزیابی اولیه عوامل خطر و نیازهای پیشگیری و ارتقای سلامت",
+  "slug": "erfan-health-intake",
+  "intake_definition": {
+    "version": 1,
+    "recommendation_profile": "erfan-v1",
+    "sections": [
+      {
+        "key": "identity",
+        "label": {"en":"Your information","fa":"اطلاعات اولیه شما"},
+        "questions": [
+          {"key":"full_name","label":{"en":"Full name","fa":"نام و نام خانوادگی"},"type":"text","required":true},
+          {"key":"phone","label":{"en":"Contact number","fa":"شماره تماس"},"type":"text","required":true},
+          {"key":"birth_date","label":{"en":"Date of birth","fa":"تاریخ تولد"},"type":"date","required":false},
+          {
+            "key": "sex",
+            "label": {"en":"Sex","fa":"جنس"},
+            "type": "single",
+            "required": true,
+            "choices": [
+              {"key":"female","label":{"en":"Female","fa":"زن"}},
+              {"key":"male","label":{"en":"Male","fa":"مرد"}},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true}
+            ]
+          },
+          {"key":"height_cm","label":{"en":"Height in centimeters, if known","fa":"قد به سانتی‌متر، در صورت اطلاع"},"type":"number","required":false},
+          {"key":"weight_kg","label":{"en":"Weight in kilograms, if known","fa":"وزن به کیلوگرم، در صورت اطلاع"},"type":"number","required":false},
+          {
+            "key": "readiness",
+            "label": {"en":"Can you answer the assessment now?","fa":"آیا اکنون می‌توانید به پرسش‌ها پاسخ دهید؟"},
+            "type": "single",
+            "required": true,
+            "choices": [
+              {"key":"ready","label":{"en":"Yes, on my own","fa":"بله، خودم پاسخ می‌دهم"}},
+              {"key":"assisted","label":{"en":"With an authorized companion","fa":"با کمک همراه مجاز"}},
+              {"key":"defer","label":{"en":"I need to do this later","fa":"فعلاً امکان پاسخ ندارم"}},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true}
+            ]
+          },
+          {
+            "key": "follow_up_consent",
+            "label": {"en":"May the hospital contact you after discharge?","fa":"آیا اجازه می‌دهید بیمارستان پس از ترخیص با شما تماس بگیرد؟"},
+            "type": "single",
+            "required": true,
+            "choices": [
+              {"key":"yes","label":{"en":"Yes","fa":"بله"}},
+              {"key":"no","label":{"en":"No","fa":"خیر"}},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true},
+              {"key":"not_applicable","label":{"en":"Not applicable","fa":"کاربرد ندارد"},"exclusive":true}
+            ]
+          }
+        ]
+      },
+      {
+        "key": "history",
+        "label": {"en":"Medical and family history","fa":"سوابق پزشکی و خانوادگی"},
+        "when": {"question":"readiness","choices":["ready","assisted"]},
+        "questions": [
+          {
+            "key": "q01",
+            "label": {"en":"Has a doctor ever told you that you have high blood pressure?","fa":"آیا تاکنون پزشک به شما گفته است که فشار خون بالا دارید؟"},
+            "type": "single",
+            "required": true,
+            "choices": [
+              {"key":"yes","label":{"en":"Yes","fa":"بله"}},
+              {"key":"no","label":{"en":"No","fa":"خیر"}},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true}
+            ]
+          },
+          {
+            "key": "q02",
+            "label": {"en":"Has a doctor ever told you that you have diabetes or prediabetes?","fa":"آیا تاکنون پزشک به شما گفته است که دیابت یا پیش‌دیابت دارید؟"},
+            "type": "single",
+            "required": true,
+            "choices": [
+              {"key":"type_1","label":{"en":"Type 1 diabetes","fa":"دیابت نوع یک"}},
+              {"key":"type_2","label":{"en":"Type 2 diabetes","fa":"دیابت نوع دو"}},
+              {"key":"diabetes_unspecified","label":{"en":"Diabetes, type unknown","fa":"دیابت با نوع نامشخص"}},
+              {"key":"prediabetes","label":{"en":"Prediabetes","fa":"پیش‌دیابت"}},
+              {"key":"no","label":{"en":"No","fa":"خیر"}},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true}
+            ]
+          },
+          {
+            "key": "q03",
+            "label": {"en":"Has a doctor ever told you that you have high blood lipids?","fa":"آیا تاکنون پزشک به شما گفته است که چربی خون بالا دارید؟"},
+            "type": "single",
+            "required": true,
+            "choices": [
+              {"key":"yes","label":{"en":"Yes","fa":"بله"}},
+              {"key":"no","label":{"en":"No","fa":"خیر"}},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true}
+            ]
+          },
+          {
+            "key": "q04",
+            "label": {"en":"Do you have overweight or obesity?","fa":"آیا اضافه‌وزن یا چاقی دارید؟"},
+            "type": "single",
+            "required": true,
+            "choices": [
+              {"key":"yes","label":{"en":"Yes","fa":"بله"}},
+              {"key":"no","label":{"en":"No","fa":"خیر"}},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true}
+            ]
+          },
+          {
+            "key": "q05",
+            "label": {"en":"Do you have any other chronic conditions? Select all that apply.","fa":"آیا بیماری مزمن دیگری دارید؟ همه موارد مربوط را انتخاب کنید."},
+            "type": "multiple",
+            "required": true,
+            "choices": [
+              {"key":"coronary_disease","label":{"en":"Coronary artery disease","fa":"بیماری عروق قلب"}},
+              {"key":"heart_attack","label":{"en":"History of heart attack","fa":"سابقه سکته قلبی"}},
+              {"key":"heart_failure","label":{"en":"Heart failure","fa":"نارسایی قلبی"}},
+              {"key":"stroke_tia","label":{"en":"Stroke or TIA","fa":"سکته مغزی یا حمله ایسکمیک گذرا"}},
+              {"key":"other_cardiovascular","label":{"en":"Other cardiovascular conditions","fa":"سایر بیماری‌های قلبی‌عروقی"}},
+              {"key":"asthma","label":{"en":"Asthma","fa":"آسم"}},
+              {"key":"copd","label":{"en":"COPD","fa":"بیماری مزمن انسدادی ریه"}},
+              {"key":"kidney","label":{"en":"Chronic kidney disease","fa":"بیماری مزمن کلیوی"}},
+              {"key":"liver","label":{"en":"Fatty liver or chronic liver disease","fa":"کبد چرب یا بیماری مزمن کبدی"}},
+              {"key":"thyroid","label":{"en":"Thyroid disease","fa":"بیماری تیروئید"}},
+              {"key":"cancer","label":{"en":"Cancer","fa":"سرطان"}},
+              {"key":"osteoporosis","label":{"en":"Osteoporosis","fa":"پوکی استخوان"}},
+              {"key":"neurological","label":{"en":"Chronic neurological condition","fa":"بیماری مزمن مغز و اعصاب"}},
+              {"key":"psychiatric","label":{"en":"Psychiatric condition","fa":"بیماری روان‌پزشکی"}},
+              {"key":"other","label":{"en":"Other","fa":"سایر"}},
+              {"key":"none","label":{"en":"None","fa":"هیچ‌کدام"},"exclusive":true},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true}
+            ]
+          },
+          {
+            "key": "q06",
+            "label": {"en":"Have any parents, siblings, or children had these conditions?","fa":"آیا در پدر، مادر، خواهر، برادر یا فرزندان شما سابقه بیماری‌های زیر وجود دارد؟"},
+            "type": "multiple",
+            "required": true,
+            "choices": [
+              {"key":"early_heart_disease","label":{"en":"Early heart disease","fa":"بیماری قلبی زودرس"}},
+              {"key":"stroke","label":{"en":"Stroke","fa":"سکته مغزی"}},
+              {"key":"diabetes","label":{"en":"Diabetes","fa":"دیابت"}},
+              {"key":"cancer","label":{"en":"Cancer","fa":"سرطان"}},
+              {"key":"other","label":{"en":"Another important condition","fa":"سایر بیماری‌های مهم خانوادگی"}},
+              {"key":"none","label":{"en":"None","fa":"هیچ‌کدام"},"exclusive":true},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true}
+            ]
+          }
+        ]
+      },
+      {
+        "key": "family_details",
+        "label": {"en":"Family history details","fa":"جزئیات سابقه خانوادگی"},
+        "when": {"question":"q06","choices":["early_heart_disease","stroke","diabetes","cancer","other"]},
+        "questions": [
+          {"key":"family_details","label":{"en":"If known, describe the condition, relationship, and age at onset.","fa":"در صورت اطلاع، نوع بیماری، نسبت خانوادگی و سن ابتلا را بنویسید."},"type":"text","required":false}
+        ]
+      },
+      {
+        "key": "exposures",
+        "label": {"en":"Tobacco and other exposures","fa":"دخانیات و سایر مواجهات"},
+        "when": {"question":"readiness","choices":["ready","assisted"]},
+        "questions": [
+          {
+            "key": "q07",
+            "label": {"en":"Do you use cigarettes, hookah, or other tobacco products?","fa":"آیا سیگار، قلیان یا سایر محصولات دخانی مصرف می‌کنید؟"},
+            "type": "single",
+            "required": true,
+            "choices": [
+              {"key":"daily","label":{"en":"Current daily use","fa":"مصرف فعلی روزانه"}},
+              {"key":"occasional","label":{"en":"Current non-daily use","fa":"مصرف فعلی غیرروزانه"}},
+              {"key":"former","label":{"en":"Former use, now quit","fa":"مصرف سابق، ترک کرده‌ام"}},
+              {"key":"never","label":{"en":"Never","fa":"هرگز"}},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true}
+            ]
+          },
+          {
+            "key": "q08",
+            "label": {"en":"Are you exposed to other people's tobacco smoke at home, work, or elsewhere?","fa":"آیا در منزل، محیط کار یا مکان‌های دیگر در معرض دود دخانیات دیگران قرار دارید؟"},
+            "type": "single",
+            "required": true,
+            "choices": [
+              {"key":"yes","label":{"en":"Yes","fa":"بله"}},
+              {"key":"no","label":{"en":"No","fa":"خیر"}},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true}
+            ]
+          },
+          {
+            "key": "q09",
+            "label": {"en":"Do you use opium or other substances outside a medical prescription?","fa":"آیا تریاک یا سایر مواد را خارج از تجویز پزشکی مصرف می‌کنید؟"},
+            "type": "single",
+            "required": true,
+            "choices": [
+              {"key":"current","label":{"en":"Current use","fa":"مصرف فعلی"}},
+              {"key":"former","label":{"en":"Former use, now quit","fa":"مصرف سابق، ترک کرده‌ام"}},
+              {"key":"never","label":{"en":"Never","fa":"هرگز"}},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true}
+            ]
+          },
+          {
+            "key": "q10",
+            "label": {"en":"Have you had alcoholic drinks in the past 12 months?","fa":"آیا در ۱۲ ماه گذشته نوشیدنی الکلی مصرف کرده‌اید؟"},
+            "type": "single",
+            "required": true,
+            "choices": [
+              {"key":"yes","label":{"en":"Yes","fa":"بله"}},
+              {"key":"former","label":{"en":"No, but I have used alcohol before","fa":"خیر، ولی قبلاً مصرف داشته‌ام"}},
+              {"key":"never","label":{"en":"Never","fa":"هرگز"}},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true}
+            ]
+          }
+        ]
+      },
+      {
+        "key": "tobacco_details",
+        "label": {"en":"Tobacco history","fa":"جزئیات مصرف دخانیات"},
+        "when": {"question":"q07","choices":["daily","occasional","former"]},
+        "questions": [
+          {
+            "key": "tobacco_products",
+            "label": {"en":"Which products have you used?","fa":"چه نوع محصول دخانی مصرف کرده‌اید؟"},
+            "type": "multiple",
+            "required": true,
+            "choices": [
+              {"key":"cigarette","label":{"en":"Cigarettes","fa":"سیگار"}},
+              {"key":"hookah","label":{"en":"Hookah","fa":"قلیان"}},
+              {"key":"other","label":{"en":"Other tobacco","fa":"سایر محصولات دخانی"}},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true}
+            ]
+          },
+          {"key":"cigarettes_per_day","label":{"en":"Average cigarettes per day, if known","fa":"میانگین تعداد نخ سیگار در روز، در صورت اطلاع"},"type":"number","required":false,"when":{"question":"tobacco_products","choices":["cigarette"]}},
+          {"key":"cigarette_years","label":{"en":"Total years of cigarette use, if known","fa":"مجموع سال‌های مصرف سیگار، در صورت اطلاع"},"type":"number","required":false,"when":{"question":"tobacco_products","choices":["cigarette"]}},
+          {"key":"time_since_quitting","label":{"en":"How long ago did you quit, if known?","fa":"در صورت اطلاع، چه مدت از ترک مصرف گذشته است؟"},"type":"text","required":false,"when":{"question":"q07","choices":["former"]}}
+        ]
+      },
+      {
+        "key": "lifestyle",
+        "label": {"en":"Lifestyle and symptoms","fa":"سبک زندگی، تغذیه و علائم"},
+        "when": {"question":"readiness","choices":["ready","assisted"]},
+        "questions": [
+          {
+            "key": "q11",
+            "label": {"en":"Which of these eating habits apply to you?","fa":"کدام‌یک از عادت‌های غذایی زیر را دارید؟"},
+            "type": "multiple",
+            "required": true,
+            "choices": [
+              {"key":"low_produce","label":{"en":"Fewer than five servings of fruit and vegetables a day","fa":"مصرف کمتر از پنج واحد میوه و سبزی در روز"}},
+              {"key":"salty_food","label":{"en":"Frequent salty food or added salt","fa":"مصرف زیاد غذاهای شور یا افزودن مکرر نمک"}},
+              {"key":"sweetened","label":{"en":"Frequent sweets or sweetened drinks","fa":"مصرف مکرر شیرینی و نوشیدنی‌های شیرین"}},
+              {"key":"processed","label":{"en":"Frequent fast food, sausages, or processed meats","fa":"مصرف مکرر فست‌فود، سوسیس و کالباس"}},
+              {"key":"fried","label":{"en":"Frequent fried foods","fa":"مصرف مکرر غذاهای سرخ‌شده"}},
+              {"key":"saturated","label":{"en":"High intake of solid or saturated fats","fa":"مصرف زیاد چربی‌های جامد یا اشباع"}},
+              {"key":"low_grains","label":{"en":"Low intake of legumes and whole grains","fa":"مصرف کم حبوبات و غلات کامل"}},
+              {"key":"none","label":{"en":"None","fa":"هیچ‌کدام"},"exclusive":true},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true}
+            ]
+          },
+          {
+            "key": "q12",
+            "label": {"en":"Before this illness and admission, how much physical activity did you usually get in a week?","fa":"پیش از بیماری فعلی و بستری، معمولاً در طول هفته چقدر فعالیت بدنی داشتید؟"},
+            "type": "single",
+            "required": true,
+            "choices": [
+              {"key":"at_least","label":{"en":"At least 150 minutes of moderate or 75 minutes of vigorous activity, or an equivalent combination","fa":"حداقل ۱۵۰ دقیقه فعالیت متوسط یا ۷۵ دقیقه فعالیت شدید یا ترکیب معادل"}},
+              {"key":"less","label":{"en":"Less than that amount","fa":"کمتر از این مقدار"}},
+              {"key":"almost_none","label":{"en":"Almost no activity","fa":"تقریباً هیچ فعالیتی"}},
+              {"key":"limited","label":{"en":"Unable because of illness or physical limitation","fa":"ناتوانی به دلیل بیماری یا محدودیت جسمی"}},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true},
+              {"key":"not_applicable","label":{"en":"Not applicable","fa":"کاربرد ندارد"},"exclusive":true}
+            ]
+          },
+          {
+            "key": "q13",
+            "label": {"en":"Which harmful exposures do you encounter at work or where you live?","fa":"در محیط کار یا زندگی خود در معرض کدام عوامل زیان‌آور قرار دارید؟"},
+            "type": "multiple",
+            "required": true,
+            "choices": [
+              {"key":"air","label":{"en":"Air pollution","fa":"آلودگی هوا"}},
+              {"key":"dust","label":{"en":"Smoke or dust","fa":"دود و گردوغبار"}},
+              {"key":"chemical","label":{"en":"Harmful chemicals","fa":"مواد شیمیایی زیان‌آور"}},
+              {"key":"other","label":{"en":"Other environmental or workplace exposure","fa":"سایر مواجهات محیطی یا شغلی"}},
+              {"key":"none","label":{"en":"None","fa":"هیچ‌کدام"},"exclusive":true},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true}
+            ]
+          },
+          {
+            "key": "q14",
+            "label": {"en":"Before admission, which sleep problems did you usually have?","fa":"پیش از بستری، معمولاً کدام مشکلات خواب را داشتید؟"},
+            "type": "multiple",
+            "required": true,
+            "choices": [
+              {"key":"insufficient","label":{"en":"Insufficient sleep or insomnia","fa":"خواب ناکافی یا بی‌خوابی"}},
+              {"key":"quality","label":{"en":"Poor sleep quality","fa":"کیفیت نامطلوب خواب"}},
+              {"key":"snoring","label":{"en":"Loud snoring","fa":"خروپف شدید"}},
+              {"key":"pauses","label":{"en":"Breathing pauses during sleep","fa":"وقفه تنفسی در خواب"}},
+              {"key":"sleepiness","label":{"en":"Excessive daytime sleepiness","fa":"خواب‌آلودگی زیاد روزانه"}},
+              {"key":"none","label":{"en":"None","fa":"هیچ‌کدام"},"exclusive":true},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true}
+            ]
+          },
+          {
+            "key": "q15",
+            "label": {"en":"Which of these have you experienced in the past two weeks?","fa":"طی دو هفته گذشته کدام مشکلات زیر را تجربه کرده‌اید؟"},
+            "type": "multiple",
+            "required": true,
+            "choices": [
+              {"key":"stress","label":{"en":"Stress","fa":"استرس"}},
+              {"key":"anxiety","label":{"en":"Distressing anxiety or worry","fa":"اضطراب یا نگرانی آزاردهنده"}},
+              {"key":"sadness","label":{"en":"Persistent sadness or low mood","fa":"احساس مداوم غمگینی یا افسردگی"}},
+              {"key":"interest","label":{"en":"Less interest or enjoyment in daily activities","fa":"کاهش علاقه یا لذت از فعالیت‌های روزمره"}},
+              {"key":"none","label":{"en":"None","fa":"هیچ‌کدام"},"exclusive":true},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true}
+            ]
+          },
+          {
+            "key": "q16",
+            "label": {"en":"Which of these problems have you had recently?","fa":"اخیراً کدام مشکلات زیر را داشته‌اید؟"},
+            "type": "multiple",
+            "required": true,
+            "choices": [
+              {"key":"weight_loss","label":{"en":"Unintended weight loss in the past three to six months","fa":"کاهش وزن ناخواسته در سه تا شش ماه گذشته"}},
+              {"key":"appetite","label":{"en":"Reduced appetite or food intake","fa":"کاهش اشتها یا مقدار غذای مصرفی"}},
+              {"key":"chewing","label":{"en":"Trouble chewing","fa":"مشکل در جویدن"}},
+              {"key":"swallowing","label":{"en":"Trouble swallowing","fa":"مشکل در بلع"}},
+              {"key":"none","label":{"en":"None","fa":"هیچ‌کدام"},"exclusive":true},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true}
+            ]
+          }
+        ]
+      },
+      {
+        "key": "needs",
+        "label": {"en":"Education and prevention needs","fa":"نیازهای آموزشی و پیشگیری"},
+        "when": {"question":"readiness","choices":["ready","assisted"]},
+        "questions": [
+          {
+            "key": "q17",
+            "label": {"en":"Where would you like more education about your current or underlying conditions?","fa":"درباره بیماری فعلی یا زمینه‌ای خود، در کدام موارد به آموزش بیشتری نیاز دارید؟"},
+            "type": "multiple",
+            "required": true,
+            "choices": [
+              {"key":"condition","label":{"en":"Understanding the condition and its cause","fa":"شناخت بیماری و علت آن"}},
+              {"key":"treatment","label":{"en":"Treatment options","fa":"روش‌های درمان"}},
+              {"key":"medications","label":{"en":"Taking medicines correctly","fa":"مصرف صحیح دارو"}},
+              {"key":"warnings","label":{"en":"Warning signs and when to seek care","fa":"علائم هشدار و زمان مراجعه"}},
+              {"key":"nutrition","label":{"en":"Nutrition","fa":"تغذیه"}},
+              {"key":"activity","label":{"en":"Physical activity","fa":"فعالیت بدنی"}},
+              {"key":"home_care","label":{"en":"Managing the condition and self-care at home","fa":"کنترل بیماری و خودمراقبتی در منزل"}},
+              {"key":"discharge","label":{"en":"Care after discharge","fa":"مراقبت پس از ترخیص"}},
+              {"key":"none","label":{"en":"No particular need","fa":"نیاز خاصی مطرح نمی‌کنم"},"exclusive":true},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true}
+            ]
+          },
+          {
+            "key": "q18",
+            "label": {"en":"What problems do you have with prescribed medicines?","fa":"در مصرف داروهای تجویزشده با چه مشکلاتی مواجه هستید؟"},
+            "type": "multiple",
+            "required": true,
+            "choices": [
+              {"key":"forget","label":{"en":"Forgetting doses","fa":"فراموشی مصرف"}},
+              {"key":"instructions","label":{"en":"Unsure how to take them","fa":"اطلاع ناکافی از روش مصرف"}},
+              {"key":"effects","label":{"en":"Concern about side effects","fa":"نگرانی از عوارض"}},
+              {"key":"change","label":{"en":"Changing or stopping without advice","fa":"قطع یا تغییر خودسرانه"}},
+              {"key":"cost_access","label":{"en":"Cost or access problems","fa":"مشکل مالی یا دسترسی"}},
+              {"key":"assistance","label":{"en":"Needing someone else's help","fa":"نیاز به کمک دیگران"}},
+              {"key":"none","label":{"en":"None","fa":"هیچ‌کدام"},"exclusive":true},
+              {"key":"no_regular_medicine","label":{"en":"I take no regular medicines","fa":"داروی مستمر مصرف نمی‌کنم"},"exclusive":true},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true}
+            ]
+          },
+          {
+            "key": "q19",
+            "label": {"en":"Which areas of self-care do you need help with, especially after discharge?","fa":"به‌ویژه پس از ترخیص، در کدام موارد خودمراقبتی به کمک نیاز دارید؟"},
+            "type": "multiple",
+            "required": true,
+            "choices": [
+              {"key":"mobility","label":{"en":"Walking or mobility","fa":"راه رفتن و حرکت"}},
+              {"key":"daily","label":{"en":"Daily activities","fa":"فعالیت‌های روزمره"}},
+              {"key":"rehab","label":{"en":"Rehabilitation or physiotherapy","fa":"توان‌بخشی و فیزیوتراپی"}},
+              {"key":"support","label":{"en":"Help from family or a caregiver","fa":"کمک خانواده یا مراقب"}},
+              {"key":"medicines","label":{"en":"Obtaining medicines","fa":"تهیه دارو"}},
+              {"key":"follow_up","label":{"en":"Access to healthcare and medical follow-up","fa":"دسترسی به خدمات سلامت و پیگیری پزشکی"}},
+              {"key":"understanding","label":{"en":"Reading or understanding medical education","fa":"خواندن یا درک آموزش پزشکی"}},
+              {"key":"social","label":{"en":"Financial or social difficulties","fa":"مشکلات مالی یا اجتماعی"}},
+              {"key":"none","label":{"en":"None","fa":"هیچ‌کدام"},"exclusive":true},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true}
+            ]
+          },
+          {
+            "key": "q20_screening",
+            "label": {"en":"How familiar are you with screening and early detection services appropriate for your age and health?","fa":"تا چه اندازه درباره غربالگری و تشخیص زودهنگام متناسب با سن و وضعیت سلامت خود اطلاع دارید؟"},
+            "type": "single",
+            "required": true,
+            "choices": [
+              {"key":"informed","label":{"en":"I know about them","fa":"اطلاع دارم"}},
+              {"key":"not_enough","label":{"en":"I don't know enough","fa":"اطلاع کافی ندارم"}},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true},
+              {"key":"not_applicable","label":{"en":"Not applicable","fa":"کاربرد ندارد"},"exclusive":true}
+            ]
+          },
+          {
+            "key": "q20_vaccination",
+            "label": {"en":"How familiar are you with vaccinations appropriate for your age and health?","fa":"تا چه اندازه درباره واکسیناسیون متناسب با سن و وضعیت سلامت خود اطلاع دارید؟"},
+            "type": "single",
+            "required": true,
+            "choices": [
+              {"key":"informed","label":{"en":"I know about them","fa":"اطلاع دارم"}},
+              {"key":"not_enough","label":{"en":"I don't know enough","fa":"اطلاع کافی ندارم"}},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true},
+              {"key":"not_applicable","label":{"en":"Not applicable","fa":"کاربرد ندارد"},"exclusive":true}
+            ]
+          },
+          {
+            "key": "q21",
+            "label": {"en":"What would you most like help with now?","fa":"در حال حاضر بیشتر در چه زمینه‌هایی تمایل دارید به شما کمک کنیم؟"},
+            "type": "multiple",
+            "required": true,
+            "choices": [
+              {"key":"bp_sugar_lipids","label":{"en":"Blood pressure, blood sugar, or lipids","fa":"کنترل فشار خون، قند و چربی خون"}},
+              {"key":"prevention","label":{"en":"Heart disease, stroke, or cancer prevention","fa":"پیشگیری از بیماری قلبی‌عروقی، سکته مغزی یا سرطان"}},
+              {"key":"weight","label":{"en":"Weight management","fa":"مدیریت وزن"}},
+              {"key":"nutrition","label":{"en":"Healthy eating","fa":"تغذیه سالم"}},
+              {"key":"activity","label":{"en":"Physical activity","fa":"فعالیت بدنی"}},
+              {"key":"tobacco","label":{"en":"Quitting tobacco","fa":"ترک دخانیات"}},
+              {"key":"substances","label":{"en":"Reducing or stopping alcohol or substances","fa":"کاهش یا ترک مواد و الکل"}},
+              {"key":"sleep","label":{"en":"Improving sleep","fa":"بهبود خواب"}},
+              {"key":"mental_health","label":{"en":"Stress and mental health","fa":"کاهش استرس و سلامت روان"}},
+              {"key":"illness","label":{"en":"Understanding an illness","fa":"شناخت بیماری"}},
+              {"key":"medication","label":{"en":"Using medicines","fa":"مصرف دارو"}},
+              {"key":"screening","label":{"en":"Screening","fa":"غربالگری"}},
+              {"key":"vaccines","label":{"en":"Vaccination","fa":"واکسیناسیون"}},
+              {"key":"rehab","label":{"en":"Rehabilitation","fa":"توان‌بخشی"}},
+              {"key":"discharge","label":{"en":"Care and follow-up after discharge","fa":"مراقبت و پیگیری پس از ترخیص"}},
+              {"key":"other","label":{"en":"Other needs","fa":"سایر نیازها"}},
+              {"key":"none","label":{"en":"No particular need","fa":"نیاز خاصی مطرح نمی‌کنم"},"exclusive":true},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true}
+            ]
+          },
+          {"key":"patient_priority","label":{"en":"If you wish, name your most important priority.","fa":"در صورت تمایل، مهم‌ترین اولویت خود را بنویسید."},"type":"text","required":false}
+        ]
+      },
+      {
+        "key": "pregnancy",
+        "label": {"en":"Pregnancy","fa":"بارداری"},
+        "when": {"question":"sex","choices":["female"]},
+        "questions": [
+          {
+            "key": "q22",
+            "label": {"en":"Are you currently pregnant?","fa":"آیا در حال حاضر باردار هستید؟"},
+            "type": "single",
+            "required": true,
+            "when": {"question":"readiness","choices":["ready","assisted"]},
+            "choices": [
+              {"key":"yes","label":{"en":"Yes","fa":"بله"}},
+              {"key":"no","label":{"en":"No","fa":"خیر"}},
+              {"key":"possible","label":{"en":"Possibly","fa":"احتمال بارداری"}},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true},
+              {"key":"not_applicable","label":{"en":"Not applicable","fa":"کاربرد ندارد"},"exclusive":true}
+            ]
+          }
+        ]
+      },
+      {
+        "key": "private_questions",
+        "label": {"en":"Private questions","fa":"پرسش‌های محرمانه"},
+        "when": {"question":"readiness","choices":["ready","assisted"]},
+        "questions": [
+          {
+            "key": "q23",
+            "label": {"en":"Are you currently sexually active? You can choose to skip this question.","fa":"آیا در حال حاضر از نظر جنسی فعال هستید؟ می‌توانید به این پرسش پاسخ ندهید."},
+            "type": "single",
+            "required": true,
+            "choices": [
+              {"key":"yes","label":{"en":"Yes","fa":"بله"}},
+              {"key":"no","label":{"en":"No","fa":"خیر"}},
+              {"key":"unknown","label":{"en":"I don't know","fa":"نمی‌دانم"},"exclusive":true},
+              {"key":"declined","label":{"en":"Prefer not to answer","fa":"تمایلی به پاسخ ندارم"},"exclusive":true},
+              {"key":"not_applicable","label":{"en":"Not applicable","fa":"کاربرد ندارد"},"exclusive":true}
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

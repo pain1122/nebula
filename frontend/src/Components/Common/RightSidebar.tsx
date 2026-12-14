@@ -41,10 +41,6 @@ import SimpleBar from "simplebar-react";
 import classnames from "classnames";
 import { shellAssets } from "../../Layouts/shellAssets";
 import { createSelector } from "reselect";
-import {
-  shouldIntroduceCustomizer,
-  markCustomizerIntroduced,
-} from "../../modules/checkupino/preferences/customizer";
 
 const RightSidebar = (props: any) => {
   const { t } = useTranslation();
@@ -98,10 +94,7 @@ const RightSidebar = (props: any) => {
   } = useSelector(selectLayoutProperties);
 
   // open offcanvas
-  const [open, setOpen] = useState<boolean>(() => shouldIntroduceCustomizer(props.ownerKey));
-  useEffect(() => {
-    if (open) markCustomizerIntroduced(props.ownerKey);
-  }, [open, props.ownerKey]);
+  const [open, setOpen] = useState<boolean>(false);
   const toggleLeftCanvas = () => {
     setOpen(!open);
   };

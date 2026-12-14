@@ -23,20 +23,25 @@ import {
 } from "../../modules/checkupino/preferences/localization";
 import SandboxCheckout from "./SandboxCheckout";
 import { AppointmentCompletion } from "./AppointmentCompletion";
+import DoctorArticleAssignments from "./DoctorArticleAssignments";
 
 const ReservationList = ({ doctor = false }: { readonly doctor?: boolean }) => {
   const { t, i18n } = useTranslation();
   const locale = normalizeProductLocale(i18n.resolvedLanguage);
   const [page, setPage] = useState(1);
   const location = useLocation();
+  const reservation = doctor ? null : new URLSearchParams(location.search).get("reservation");
+  const validReservation =
+    reservation === null || /^[0-7][0-9a-hjkmnp-tv-z]{25}$/i.test(reservation);
   const navigate = useNavigate();
   const [selected, setSelected] = useState<PanelReservation | null>(null);
   const [checkoutResult, setCheckoutResult] = useState<string | null>(null);
   const [completion, setCompletion] = useState<PanelReservation | null>(null);
+  const [assignment, setAssignment] = useState<PanelReservation | null>(null);
   const [completionBlocked, setCompletionBlocked] = useState<readonly number[]>([]);
   const [completed, setCompleted] = useState(false);
-  const patientQuery = usePatientReservationsQuery(page, {
-    skip: doctor,
+  const patientQuery = usePatientReservationsQuery(reservation ? { page, reservation } : page, {
+    skip: doctor || !validReservation,
     refetchOnMountOrArgChange: true,
   });
   const doctorQuery = useDoctorReservationsQuery(page, {
@@ -78,6 +83,16 @@ const ReservationList = ({ doctor = false }: { readonly doctor?: boolean }) => {
             </div>
           </CardHeader>
           <CardBody>
+            {!validReservation && (
+              <p role="alert" className="alert alert-warning">
+                {t("patientArticles.invalidQuery")}
+              </p>
+            )}
+            {reservation && (
+              <Link className="btn btn-light btn-sm mb-3" to="/my/reservations">
+                {t("dashboard.viewAll")}
+              </Link>
+            )}
             {doctor && completed && (
               <output className="alert alert-success d-block">
                 {t("booking.appointmentCompleted")}
@@ -152,6 +167,18 @@ const ReservationList = ({ doctor = false }: { readonly doctor?: boolean }) => {
                             >
                               {t("medical.title")}
                             </Link>
+                            {doctor &&
+                              item.patient &&
+                              (item.status === "confirmed" || item.status === "completed") && (
+                                <Button
+                                  color="soft-primary"
+                                  size="sm"
+                                  type="button"
+                                  onClick={() => setAssignment(item)}
+                                >
+                                  {t("articleAssignments.choose")}
+                                </Button>
+                              )}
                             {!doctor && item.can_sandbox_checkout && (
                               <Button
                                 color="primary"
@@ -219,6 +246,14 @@ const ReservationList = ({ doctor = false }: { readonly doctor?: boolean }) => {
               setSelected(null);
               void navigate(location.pathname + location.search, { replace: true, state: null });
             }}
+          />
+        )}
+        {doctor && assignment?.patient && (
+          <DoctorArticleAssignments
+            key={assignment.public_id}
+            reservationId={assignment.public_id}
+            patientName={assignment.patient.name}
+            onClose={() => setAssignment(null)}
           />
         )}
         {doctor && completion && (

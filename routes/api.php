@@ -65,11 +65,22 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     Route::get('/my/health-profile', [PatientHealthController::class, 'show'])
         ->middleware(['role:'.UserRole::Patient->value.',sanctum', 'throttle:30,1']);
     Route::put('/my/health-profile', [PatientHealthController::class, 'update'])
-        ->middleware(['role:'.UserRole::Patient->value.',sanctum', 'password.confirmed.recent', 'throttle:10,1']);
+        ->middleware(['role:'.UserRole::Patient->value.',sanctum', 'throttle:10,1']);
+    Route::put('/my/health-profile/recommendation-confirmation', [PatientHealthController::class, 'confirmRecommendationAnswers'])
+        ->middleware(['role:'.UserRole::Patient->value.',sanctum', 'throttle:10,1']);
     Route::get('/my/questionnaire-submissions', [PatientQuestionnaireSubmissionController::class, 'index'])
         ->middleware('role:'.UserRole::Patient->value.',sanctum');
     Route::get('/my/questionnaire-submissions/{submissionId}', [PatientQuestionnaireSubmissionController::class, 'show'])
         ->whereUlid('submissionId')->middleware('role:'.UserRole::Patient->value.',sanctum');
+    Route::middleware('role:'.UserRole::Patient->value.',sanctum')->prefix('my/health-intakes')->group(function () {
+        $controller = \App\Http\Controllers\Api\PatientIntakeController::class;
+        Route::get('/', [$controller, 'index']);
+        Route::get('/panel-access', [$controller, 'panelAccess']);
+        Route::get('/latest/advice', [$controller, 'latestAdvice']);
+        Route::get('/{intakeId}', [$controller, 'show'])->whereUlid('intakeId');
+        Route::post('/{intakeId}', [$controller, 'submit'])->whereUlid('intakeId')->middleware('throttle:10,1');
+        Route::get('/submissions/{submissionId}/advice', [$controller, 'advice'])->whereUlid('submissionId');
+    });
     Route::get('/panel-profile', [PanelProfileController::class, 'showSelf']);
     Route::put('/panel-profile', [PanelProfileController::class, 'updateSelf'])->middleware('password.confirmed.recent');
     Route::get('/checkups', [BookingApiController::class, 'checkups']);
@@ -108,35 +119,32 @@ Route::middleware([\App\Http\Middleware\ArticleReadPrivacy::class, 'auth:sanctum
         $reader = \App\Http\Controllers\Api\PatientArticleController::class;
         Route::get('/articles', [$reader, 'index']);
         Route::get('/article-taxonomies', [$reader, 'taxonomies']);
+        Route::get('/article-bookmarks', [\App\Http\Controllers\Api\PatientArticleBookmarkController::class, 'index']);
+        Route::put('/article-bookmarks/{articleId}', [\App\Http\Controllers\Api\PatientArticleBookmarkController::class, 'update'])
+            ->whereUlid('articleId')->middleware('throttle:60,1');
         Route::get('/articles/{articleId}', [$reader, 'show'])->whereUlid('articleId');
         Route::get('/articles/{articleId}/media/{assetId}', [$reader, 'media'])->whereUlid(['articleId', 'assetId']);
+        Route::get('/education/sections/{section}', [$reader, 'education']);
+        Route::get('/education/articles/{articleId}', [$reader, 'educationArticle'])->whereUlid('articleId');
     });
 
 Route::middleware([\App\Http\Middleware\ArticleReadPrivacy::class, 'auth:sanctum', 'account.active', 'role:'.UserRole::Patient->value.',sanctum'])
     ->get('/my/recommendations', [\App\Http\Controllers\Api\RecommendationController::class, 'patient']);
 
-Route::middleware([\App\Http\Middleware\ArticleReadPrivacy::class, 'auth:sanctum', 'account.active', 'role:'.UserRole::Admin->value.'|'.UserRole::RootAdmin->value.',sanctum'])
+Route::middleware([\App\Http\Middleware\ArticleReadPrivacy::class, 'auth:sanctum', 'account.active', 'role:'.UserRole::Doctor->value.',sanctum'])
+    ->prefix('doctor/reservations/{reservationId}/article-assignments')->group(function () {
+        $controller = \App\Http\Controllers\Api\DoctorArticleAssignmentController::class;
+        Route::get('/', [$controller, 'index'])->whereUlid('reservationId')->middleware('throttle:60,1');
+        Route::put('/{articleId}', [$controller, 'update'])->whereUlid(['reservationId', 'articleId'])->middleware('throttle:60,1');
+    });
+
+Route::middleware([\App\Http\Middleware\ArticleReadPrivacy::class, 'auth:sanctum', 'account.active', 'role:'.UserRole::RootAdmin->value.',sanctum'])
     ->prefix('admin/recommendation-rules')->group(function () {
         $controller = \App\Http\Controllers\Api\RecommendationController::class;
         Route::get('/', [$controller, 'index']);
         Route::post('/', [$controller, 'store']);
-        Route::post('/reviewer-grants', [$controller, 'grant']);
-        Route::post('/reviewer-grants/{grantId}/revoke', [$controller, 'revoke'])->whereUlid('grantId');
         Route::get('/{ruleId}', [$controller, 'show'])->whereUlid('ruleId');
-        Route::get('/{ruleId}/preview', [$controller, 'preview'])->whereUlid('ruleId');
-        Route::get('/{ruleId}/media/{assetId}', [$controller, 'media'])->whereUlid(['ruleId', 'assetId']);
         Route::put('/{ruleId}', [$controller, 'update'])->whereUlid('ruleId');
-        Route::post('/{ruleId}/actions', [$controller, 'action'])->whereUlid('ruleId');
-    });
-
-Route::middleware([\App\Http\Middleware\ArticleReadPrivacy::class, 'auth:sanctum', 'account.active', 'role:'.UserRole::Doctor->value.',sanctum'])
-    ->prefix('doctor/recommendation-rules')->group(function () {
-        $controller = \App\Http\Controllers\Api\RecommendationController::class;
-        Route::get('/', [$controller, 'index']);
-        Route::get('/{ruleId}', [$controller, 'show'])->whereUlid('ruleId');
-        Route::get('/{ruleId}/preview', [$controller, 'preview'])->whereUlid('ruleId');
-        Route::get('/{ruleId}/media/{assetId}', [$controller, 'media'])->whereUlid(['ruleId', 'assetId']);
-        Route::post('/{ruleId}/actions', [$controller, 'action'])->whereUlid('ruleId');
     });
 
 // Privacy wraps authorization refusals as well as source-gated content reads/writes.
@@ -165,6 +173,7 @@ Route::middleware([\App\Http\Middleware\ArticleReadPrivacy::class, 'auth:sanctum
         Route::post('/articles/{articleId}/schedule-actions', [$schedules, 'action'])->whereUlid('articleId')->middleware('password.confirmed.recent');
         Route::get('/articles/{articleId}/events', [$controller, 'events'])->whereUlid('articleId');
         Route::get('/articles/{articleId}', [$controller, 'show'])->whereUlid('articleId');
+        Route::get('/articles/{articleId}/source-thumbnail/{assetId}', [$controller, 'sourceThumbnail'])->whereUlid(['articleId', 'assetId']);
         Route::get('/articles/{articleId}/versions', [$controller, 'versions'])->whereUlid('articleId');
         Route::get('/articles/{articleId}/versions/{versionId}', [$controller, 'version'])->whereUlid(['articleId', 'versionId']);
         Route::get('/article-taxonomies', [$controller, 'terms']);
@@ -217,7 +226,12 @@ Route::middleware(['auth:sanctum', 'account.active', 'role:'.UserRole::Admin->va
         Route::get('/users', [UserController::class, 'index']);
         Route::get('/staff', [UserController::class, 'staff']);
         Route::get('/clinical-accounts/create-context', [\App\Http\Controllers\Api\Admin\ClinicalAccountController::class, 'context']);
-        Route::post('/clinical-accounts', [\App\Http\Controllers\Api\Admin\ClinicalAccountController::class, 'store'])->middleware('password.confirmed.recent');
+        Route::post('/clinical-accounts', [\App\Http\Controllers\Api\Admin\ClinicalAccountController::class, 'store']);
+        Route::get('/clinical-accounts/health-intakes', [\App\Http\Controllers\Api\Admin\ClinicalAccountController::class, 'intakeCatalog']);
+        Route::get('/clinical-accounts/health-intakes/default', [\App\Http\Controllers\Api\Admin\ClinicalAccountController::class, 'defaultIntake']);
+        Route::get('/clinical-accounts/health-intakes/{intakeId}', [\App\Http\Controllers\Api\Admin\ClinicalAccountController::class, 'intakeTemplate'])->whereUlid('intakeId');
+        Route::get('/clinical-accounts/{onboardingPatientId}/health-intakes/submissions/{submissionId}/advice', [\App\Http\Controllers\Api\PatientIntakeController::class, 'advice'])
+            ->whereUlid(['onboardingPatientId', 'submissionId']);
         Route::get('/hospitals', [\App\Http\Controllers\Api\Admin\HospitalController::class, 'index']);
         Route::get('/hospitals/create-context', [\App\Http\Controllers\Api\Admin\HospitalController::class, 'context']);
         Route::post('/hospitals', [\App\Http\Controllers\Api\Admin\HospitalController::class, 'store'])->middleware('password.confirmed.recent');
@@ -250,6 +264,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'role:'.UserRole::Admin->va
             ->middleware('password.confirmed.recent');
 
         Route::get('/questionnaires', [QuestionnaireController::class, 'index']);
+        Route::get('/questionnaires/intake-template', [QuestionnaireController::class, 'intakeTemplate']);
         Route::get('/medical-requests', [AdminMedicalRequestController::class, 'index']);
         Route::get('/medical-requests/{medicalRequest:public_id}', [AdminMedicalRequestController::class, 'show']);
         Route::get('/medical-requests/{medicalRequest:public_id}/files/{file:public_id}/download', [AdminMedicalRequestController::class, 'download']);

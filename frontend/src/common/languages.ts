@@ -1,14 +1,11 @@
-import flagiran from "../assets/images/flags/ir.svg";
-import flagus from "../assets/images/flags/us.svg";
-
 const languages = {
     fa: {
         label: "فارسی",
-        flag: flagiran,
+        badge: "Fa",
     },
     en: {
         label: "English",
-        flag: flagus,
+        badge: "En",
     },
 } as const;
 

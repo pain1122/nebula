@@ -72,6 +72,10 @@ class PatientArticleReadTest extends TestCase
         $this->getJson('/api/my/articles?q=Secret')->assertOk()->assertJsonPath('meta.pagination.total', 0);
         $this->getJson('/api/my/articles?category_id='.$new->public_id)->assertOk()->assertJsonPath('meta.pagination.total', 0);
         $this->getJson('/api/my/article-taxonomies?kind=category')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $old->public_id);
+        $this->getJson('/api/my/article-taxonomies?kind=category&options=1')->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $old->public_id)
+            ->assertJsonMissingPath('meta.pagination');
+        $this->getJson('/api/my/article-taxonomies?kind=category&options=1&page=2')->assertUnprocessable();
         $this->getJson('/api/my/articles/'.$article->public_id)->assertOk()->assertJsonPath('data.title', 'Heart health')
             ->assertJsonPath('data.author.display_name', $author->name)->assertJsonMissingPath('data.working');
     }
@@ -103,6 +107,30 @@ class PatientArticleReadTest extends TestCase
         $this->getJson('/api/my/articles/'.$article->public_id.'?language=en')->assertOk()
             ->assertJsonPath('data.content_language', 'fa')->assertJsonPath('data.fallback_used', true)
             ->assertJsonPath('data.title', 'عنوان کامل')->assertDontSee('Partial English');
+    }
+
+    public function test_related_items_use_the_selected_published_category_and_exclude_the_current_article(): void
+    {
+        $this->patient();
+        $author = User::factory()->admin()->create();
+        $first = $this->termFixture($author, 'category', 'first');
+        $second = $this->termFixture($author, 'category', 'second');
+        $current = $this->publishFixture($this->articleFixture($author, 'current', [$first, $second]), $author);
+        $related = $this->publishFixture($this->articleFixture($author, 'related', [$second]), $author);
+        $unrelated = $this->publishFixture($this->articleFixture($author, 'elsewhere', [$first]), $author);
+        $noCategory = $this->publishFixture($this->articleFixture($author, 'uncategorized'), $author);
+        $this->articleFixture($author, 'draft', [$second]);
+
+        $path = '/api/my/articles/'.$current->public_id;
+        $detail = $this->getJson($path)->assertOk()->assertJsonMissingPath('data.related');
+        $this->getJson($path.'?include_related=1&category_id='.$second->public_id)->assertOk()
+            ->assertJsonPath('data.related.category_id', $second->public_id)->assertJsonCount(1, 'data.related.items')
+            ->assertJsonPath('data.related.items.0.id', $related->public_id)->assertJsonMissingPath('data.related.items.0.body_html')
+            ->assertDontSee($unrelated->public_id);
+        $this->getJson($path.'?include_related=1&category_id='.strtolower((string) Str::ulid()))->assertOk()
+            ->assertJsonPath('data.related.category_id', $detail->json('data.categories.0.id'));
+        $this->getJson('/api/my/articles/'.$noCategory->public_id.'?include_related=1')->assertOk()
+            ->assertJsonPath('data.related.category_id', null)->assertJsonCount(0, 'data.related.items');
     }
 
     public function test_queries_are_bounded_and_wildcards_are_literal(): void

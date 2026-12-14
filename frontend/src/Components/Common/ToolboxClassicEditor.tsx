@@ -6,6 +6,7 @@ import {
   Bold,
   ClassicEditor,
   Essentials,
+  Fullscreen,
   Heading,
   Image,
   ImageCaption,
@@ -29,7 +30,21 @@ import {
 import persian from "ckeditor5/translations/fa.js";
 
 import "ckeditor5/ckeditor5.css";
+import "./ToolboxClassicEditor.css";
 export type { ClassicEditor, ClipboardPipeline } from "ckeditor5";
+
+const fullscreen = { menuBar: { isVisible: false } };
+const persianTranslations = {
+  fa: {
+    ...persian.fa,
+    dictionary: {
+      ...persian.fa.dictionary,
+      "Enter fullscreen mode": "ورود به حالت تمام‌صفحه",
+      "Leave fullscreen mode": "خروج از حالت تمام‌صفحه",
+      "Toggle fullscreen mode": "تغییر حالت تمام‌صفحه",
+    },
+  },
+};
 
 export const toolboxClassicEditorConfig = {
   image: {
@@ -42,11 +57,13 @@ export const toolboxClassicEditorConfig = {
     ],
   },
   licenseKey: "GPL",
+  fullscreen,
   plugins: [
     Autoformat,
     BlockQuote,
     Bold,
     Essentials,
+    Fullscreen,
     Heading,
     Image,
     ImageCaption,
@@ -67,6 +84,8 @@ export const toolboxClassicEditorConfig = {
     contentToolbar: ["tableColumn", "tableRow", "mergeTableCells"],
   },
   toolbar: [
+    "fullscreen",
+    "|",
     "undo",
     "redo",
     "|",
@@ -102,36 +121,51 @@ export default ToolboxClassicEditor;
 export const questionnaireEditorConfig = (
   locale: "en" | "fa",
   contentLocale: "en" | "fa" = locale,
-): EditorConfig => ({
-  licenseKey: "GPL",
-  plugins: [Essentials, Paragraph, Heading, Bold, Italic, Underline, List, BlockQuote, Link],
-  toolbar: [
-    "undo",
-    "redo",
-    "|",
-    "heading",
-    "|",
-    "bold",
-    "italic",
-    "underline",
-    "|",
-    "bulletedList",
-    "numberedList",
-    "blockQuote",
-    "link",
-  ],
-  heading: {
-    options: [
-      { model: "paragraph", title: "Paragraph", class: "ck-heading_paragraph" },
-      { model: "heading1", view: "h2", title: "Heading 1", class: "ck-heading_heading1" },
-      { model: "heading2", view: "h3", title: "Heading 2", class: "ck-heading_heading2" },
-      { model: "heading3", view: "h4", title: "Heading 3", class: "ck-heading_heading3" },
+) =>
+  ({
+    licenseKey: "GPL",
+    fullscreen,
+    plugins: [
+      Essentials,
+      Paragraph,
+      Heading,
+      Bold,
+      Italic,
+      Underline,
+      List,
+      BlockQuote,
+      Link,
+      Fullscreen,
     ],
-  },
-  language: { ui: locale, content: contentLocale },
-  translations: locale === "fa" ? [persian] : undefined,
-  link: { defaultProtocol: "https://", allowedProtocols: ["http", "https", "mailto", "tel"] },
-});
+    toolbar: [
+      "fullscreen",
+      "|",
+      "undo",
+      "redo",
+      "|",
+      "heading",
+      "|",
+      "bold",
+      "italic",
+      "underline",
+      "|",
+      "bulletedList",
+      "numberedList",
+      "blockQuote",
+      "link",
+    ],
+    heading: {
+      options: [
+        { model: "paragraph", title: "Paragraph", class: "ck-heading_paragraph" },
+        { model: "heading1", view: "h2", title: "Heading 1", class: "ck-heading_heading1" },
+        { model: "heading2", view: "h3", title: "Heading 2", class: "ck-heading_heading2" },
+        { model: "heading3", view: "h4", title: "Heading 3", class: "ck-heading_heading3" },
+      ],
+    },
+    language: { ui: locale, content: contentLocale },
+    translations: locale === "fa" ? [persianTranslations] : undefined,
+    link: { defaultProtocol: "https://", allowedProtocols: ["http", "https", "mailto", "tel"] },
+  }) satisfies EditorConfig;
 
 type QuestionnaireClassicEditorProps = Pick<
   ComponentProps<typeof CKEditor>,
@@ -182,24 +216,10 @@ export function ArticleClassicEditor({
         });
       }
     }
+    const base = questionnaireEditorConfig(locale, contentLocale);
     return {
-      ...questionnaireEditorConfig(locale, contentLocale),
-      plugins: [
-        Essentials,
-        Paragraph,
-        Heading,
-        Bold,
-        Italic,
-        Underline,
-        List,
-        BlockQuote,
-        Link,
-        Image,
-        ImageCaption,
-        ImageStyle,
-        ImageToolbar,
-        ArticleFileManager,
-      ],
+      ...base,
+      plugins: [...base.plugins, Image, ImageCaption, ImageStyle, ImageToolbar, ArticleFileManager],
       image: {
         toolbar: [
           "imageTextAlternative",
@@ -209,11 +229,7 @@ export function ArticleClassicEditor({
           "imageStyle:side",
         ],
       },
-      toolbar: [
-        "articleFileManager",
-        "|",
-        ...(questionnaireEditorConfig(locale).toolbar as string[]),
-      ],
+      toolbar: ["articleFileManager", "|", ...base.toolbar],
     };
   }, [locale, contentLocale]);
   return <CKEditor editor={ClassicEditor} config={config} disableWatchdog {...props} />;

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SolarDateInput } from "../../modules/checkupino/forms";
+import { formatSolarTimestamp } from "../../modules/checkupino/preferences/solarCalendar";
 import { useShellAuth } from "../../Layouts/ShellAuthContext";
 import { TransportError } from "../../modules/checkupino/api/wire";
 import { adminAuthAuthority } from "../../modules/checkupino/auth/authority";
@@ -14,7 +16,6 @@ import {
 } from "../../modules/checkupino/overlays";
 import {
   formatProductNumber,
-  formatProductTimestamp,
   normalizeProductLocale,
 } from "../../modules/checkupino/preferences/localization";
 import type { AdminReservation } from "../../modules/checkupino/reservations/admin";
@@ -288,28 +289,22 @@ export default function AdminReservationActions({
                         <label className="form-label" htmlFor="reschedule-from">
                           {t("reservationActions.from")}
                         </label>
-                        <input
+                        <SolarDateInput
                           id="reschedule-from"
-                          type="date"
-                          className="form-control"
+                          locale={locale}
                           value={query.from}
-                          onChange={(event) =>
-                            changeQuery({ ...query, from: event.target.value, page: 1 })
-                          }
+                          onValueChange={(date) => changeQuery({ ...query, from: date, page: 1 })}
                         />
                       </div>
                       <div className="col-sm-6">
                         <label className="form-label" htmlFor="reschedule-to">
                           {t("reservationActions.to")}
                         </label>
-                        <input
+                        <SolarDateInput
                           id="reschedule-to"
-                          type="date"
-                          className="form-control"
+                          locale={locale}
                           value={query.to}
-                          onChange={(event) =>
-                            changeQuery({ ...query, to: event.target.value, page: 1 })
-                          }
+                          onValueChange={(date) => changeQuery({ ...query, to: date, page: 1 })}
                         />
                       </div>
                     </div>
@@ -335,8 +330,8 @@ export default function AdminReservationActions({
                       </option>
                       {slots?.items.map((slot) => (
                         <option key={slot.slot_id} value={slot.slot_id}>
-                          {formatProductTimestamp(slot.starts_at, locale)} —{" "}
-                          {formatProductTimestamp(slot.ends_at, locale)}
+                          {formatSolarTimestamp(slot.starts_at, locale)} —{" "}
+                          {formatSolarTimestamp(slot.ends_at, locale)}
                         </option>
                       ))}
                     </select>

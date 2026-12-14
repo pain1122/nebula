@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { SolarDateInput } from "../../modules/checkupino/forms";
 import { Link, useSearchParams } from "react-router-dom";
 import { Card, CardBody, CardHeader, Container } from "reactstrap";
 import BreadCrumb from "../../Components/Common/BreadCrumb";
@@ -276,17 +277,18 @@ export default function Activity() {
                             </option>
                           ))}
                         </select>
+                      ) : key === "from" || key === "to" ? (
+                        <SolarDateInput
+                          id={`activity-${key}`}
+                          locale={locale}
+                          value={String(filters[key] ?? "")}
+                          onValueChange={(date) => setFilter(key, date || undefined)}
+                        />
                       ) : (
                         <input
                           className="form-control"
                           id={`activity-${key}`}
-                          type={
-                            key === "from" || key === "to"
-                              ? "date"
-                              : key === "actor_id"
-                                ? "number"
-                                : "text"
-                          }
+                          type={key === "actor_id" ? "number" : "text"}
                           min={key === "actor_id" ? 1 : undefined}
                           step={key === "actor_id" ? 1 : undefined}
                           maxLength={key === "subject_public_id" ? 26 : undefined}

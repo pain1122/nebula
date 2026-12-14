@@ -14,6 +14,7 @@ import {
 } from "reactstrap";
 import { Link } from "react-router-dom";
 import { Dialog } from "../../../modules/checkupino/overlays";
+import { SolarDateTimeInput } from "../../../modules/checkupino/forms";
 import { useDirectAction } from "../../../modules/checkupino/content/useDirectAction";
 import LanguageTabs from "./LanguageTabs";
 import ArticleSeoFields from "./ArticleSeoFields";
@@ -25,7 +26,11 @@ import {
 import "./ArticleEditor.css";
 import ArticleRichTextEditor, { type ArticleImageInserter } from "./ArticleRichTextEditor";
 import ArticleFileManager from "./ArticleFileManager";
-import { imageUrl, type ArticleImage } from "../../../modules/checkupino/content/media";
+import {
+  imageUrl,
+  sourceThumbnail,
+  type ArticleImage,
+} from "../../../modules/checkupino/content/media";
 import { articleImageIds } from "./articleRichHtml";
 import { parseScheduleResult } from "../../../modules/checkupino/content/schedules";
 import {
@@ -39,6 +44,12 @@ import {
   type DraftContext,
 } from "../../../modules/checkupino/content/api";
 import { Preview, ContentState, TaxonomyPicker, useContent } from "./Shared";
+import {
+  ARTICLE_BODY_LIMITS,
+  LEGACY_ARTICLE_WRITE_LIMITS,
+  validArticleBody,
+  type ArticleBodyLimits,
+} from "../../../modules/checkupino/content/bodyPolicy";
 
 type Translation = { title: string; summary: string; body_html: string; seo: ArticleSeo };
 export type DraftFields = {
@@ -85,7 +96,10 @@ const usedInline = (fields: DraftFields) =>
   fields.inline.filter((ref) =>
     articleImageIds(fields.translations[ref.language]?.body_html ?? "").includes(ref.asset.id),
   );
-export const validDraftFields = (fields: DraftFields) =>
+export const validDraftFields = (
+  fields: DraftFields,
+  limits: ArticleBodyLimits = ARTICLE_BODY_LIMITS,
+) =>
   (fields.publication === undefined || validPublicationInput(fields.publication)) &&
   usedInline(fields).length <= 30 &&
   (!fields.thumbnail ||
@@ -98,8 +112,7 @@ export const validDraftFields = (fields: DraftFields) =>
       characters(v.title) <= 200 &&
       characters(v.summary) <= 1000 &&
       validSeo(v.seo) &&
-      v.body_html.length <= 20000 &&
-      new TextEncoder().encode(v.body_html).length <= 80000,
+      validArticleBody(v.body_html, limits),
   ) &&
   fields.taxonomy.length <= 30 &&
   fields.taxonomy.every((v) => v.is_active && v.currently_active !== false) &&
@@ -140,6 +153,9 @@ export default function ArticleEditor({
   );
   const [fields, setFields] = useState<DraftFields | null>(null);
   const [tab, setTab] = useState<"en" | "fa">(lang);
+  const [hiddenTranslations, setHiddenTranslations] = useState<
+    Partial<Record<"en" | "fa", boolean>>
+  >({});
   const [ready, setReady] = useState<Record<string, boolean | null>>({});
   const direct = useDirectAction(onUncertain);
   const saving = direct.busy;
@@ -160,10 +176,20 @@ export default function ArticleEditor({
     [],
   );
   const context = contextRead.data;
+  const importedCover = sourceThumbnail(context?.current);
+  const editorThumbnail = fields?.thumbnail
+    ? {
+        src: imageUrl(fields.thumbnail.asset.id),
+        width: fields.thumbnail.asset.width,
+        height: fields.thumbnail.asset.height,
+        srcSet: undefined,
+      }
+    : importedCover;
   const [loaded, setLoaded] = useState<typeof context>();
   if (context && loaded !== context) {
     setLoaded(context);
     setFields(draftFields(context));
+    setHiddenTranslations({});
     setReady({});
     setMediaTarget(null);
   }
@@ -192,7 +218,7 @@ export default function ArticleEditor({
   const valid =
     editable &&
     !!fields &&
-    validDraftFields(fields) &&
+    validDraftFields(fields, context?.limits ?? LEGACY_ARTICLE_WRITE_LIMITS) &&
     Object.keys(fields.translations).every((v) => ready[v] === true) &&
     (intent === "draft" ||
       (!!context?.composer_enabled &&
@@ -212,6 +238,7 @@ export default function ArticleEditor({
       const fresh = parseDraftContext(await readContent(path + "/write-context", {}, signal), id);
       if (
         fresh.revision !== context.revision ||
+        !validDraftFields(fields, fresh.limits ?? LEGACY_ARTICLE_WRITE_LIMITS) ||
         !(id ? fresh.can_update : fresh.can_create) ||
         (intent !== "draft" && !fresh.composer_enabled) ||
         (intent === "schedule" && !fresh.scheduling_available)
@@ -219,7 +246,22 @@ export default function ArticleEditor({
         throw conflict();
       const body = {
         slug: fields.slug,
-        translations: fields.translations,
+        translations: Object.fromEntries(
+          (["en", "fa"] as const).flatMap((language) => {
+            const value = fields.translations[language];
+            if (
+              !value ||
+              (hiddenTranslations[language] &&
+                !context.current?.working.translations[language] &&
+                ![value.title, value.summary, value.body_html, ...Object.values(value.seo)].some(
+                  (text) => text.trim(),
+                ))
+            ) {
+              return [];
+            }
+            return [[language, value]];
+          }),
+        ),
         taxonomy: fields.taxonomy.map(({ id, kind }) => ({ id, kind })),
         health_references: fields.health,
         source_links: fields.sources,
@@ -242,6 +284,11 @@ export default function ArticleEditor({
             }
           : {}),
       };
+      if (
+        new TextEncoder().encode(JSON.stringify(body)).length >
+        (fresh.limits ?? LEGACY_ARTICLE_WRITE_LIMITS).json_bytes
+      )
+        throw new Error("Article request exceeds its bound.");
       const response = await dispatch(() => contentWrite(path, id ? "PUT" : "POST", body, signal));
       const row = parseSavedArticle(response.data, id ?? undefined);
       if (
@@ -319,16 +366,25 @@ export default function ArticleEditor({
                         <input
                           type="checkbox"
                           className="form-check-input"
-                          checked={!!fields?.translations[language]}
-                          onChange={(event) =>
-                            setFields((value) => {
-                              if (!value) return value;
-                              const translations = { ...value.translations };
-                              if (event.target.checked) translations[language] = emptyTranslation();
-                              else delete translations[language];
-                              return { ...value, translations };
-                            })
+                          checked={
+                            !!fields?.translations[language] && !hiddenTranslations[language]
                           }
+                          onChange={(event) => {
+                            const checked = event.target.checked;
+                            setHiddenTranslations((old) => ({ ...old, [language]: !checked }));
+                            if (!checked || fields?.translations[language]) return;
+                            setFields((old) =>
+                              old
+                                ? {
+                                    ...old,
+                                    translations: {
+                                      ...old.translations,
+                                      [language]: emptyTranslation(),
+                                    },
+                                  }
+                                : old,
+                            );
+                          }}
                         />
                         <span className="form-check-label">
                           {t("content.includeTranslation", {
@@ -337,7 +393,11 @@ export default function ArticleEditor({
                         </span>
                       </label>
                       {fields?.translations[language] ? (
-                        <div lang={language} dir={language === "fa" ? "rtl" : "ltr"}>
+                        <div
+                          lang={language}
+                          dir={language === "fa" ? "rtl" : "ltr"}
+                          hidden={hiddenTranslations[language]}
+                        >
                           <div className="mb-3">
                             <label className="form-label" htmlFor={`article-title-${language}`}>
                               {t("content.title")}
@@ -453,7 +513,7 @@ export default function ArticleEditor({
                   </select>
                   <div className="mt-3">
                     {(["en", "fa"] as const).map((language) => (
-                      <div key={language} hidden={tab !== language}>
+                      <div key={language} hidden={tab !== language || hiddenTranslations[language]}>
                         {fields?.translations[language] ? (
                           <ArticleSeoFields
                             language={language}
@@ -502,19 +562,14 @@ export default function ArticleEditor({
                   <label className="form-label" htmlFor="article-publish-on">
                     {t("content.schedule.publishOn")}
                   </label>
-                  <input
+                  <SolarDateTimeInput
                     id="article-publish-on"
-                    type="datetime-local"
-                    className="form-control"
-                    dir="ltr"
+                    locale={lang}
                     value={fields?.publication ?? ""}
-                    step={60}
                     aria-describedby="article-publish-on-hint"
                     disabled={!editable || uncertain || saving}
-                    onChange={(event) =>
-                      setFields((value) =>
-                        value ? { ...value, publication: event.target.value } : value,
-                      )
+                    onValueChange={(publication) =>
+                      setFields((value) => (value ? { ...value, publication } : value))
                     }
                   />
                   <p id="article-publish-on-hint" className="text-muted small mt-2">
@@ -566,12 +621,16 @@ export default function ArticleEditor({
                     disabled={!editable || uncertain || saving}
                     onClick={() => setMediaTarget("thumbnail")}
                   >
-                    {fields?.thumbnail ? (
+                    {editorThumbnail ? (
                       <img
                         className="img-fluid rounded"
                         style={{ maxHeight: 180, objectFit: "contain" }}
-                        src={imageUrl(fields.thumbnail.asset.id)}
-                        alt={fields.thumbnail.alt[lang]}
+                        {...editorThumbnail}
+                        sizes={
+                          editorThumbnail.srcSet ? "(min-width: 992px) 240px, 80vw" : undefined
+                        }
+                        alt={fields?.thumbnail?.alt[lang] ?? ""}
+                        referrerPolicy="origin"
                       />
                     ) : (
                       <i className="ri-image-add-line display-4 text-muted" aria-hidden="true" />
@@ -743,6 +802,8 @@ export default function ArticleEditor({
           <p className="text-muted small">{t("content.unsavedPreview")}</p>
           <Preview
             initialLanguage={tab}
+            sourceThumbnail={importedCover}
+            sapibaImported={context?.current?.sapiba_imported}
             version={{
               translations: fields.translations,
               source_links: fields.sources,

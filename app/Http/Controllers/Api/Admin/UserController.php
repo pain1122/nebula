@@ -239,7 +239,7 @@ class UserController extends ApiController
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],
             'patient_status' => ['nullable', Rule::in(['free', 'trial', 'active', 'expired', 'suspended'])],
-            'reason' => ['required', 'string', 'max:1000'],
+            'reason' => ['nullable', 'string', 'max:1000'],
             'expected_revision' => ['required', 'string', 'regex:/\A[a-f0-9]{64}\z/'],
         ]);
 

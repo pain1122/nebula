@@ -6,6 +6,7 @@ use App\Models\User;
 use Checkupino\Acceptance\Recommendations\CrossModuleFixture as Fixture;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\IsolatedArticleApplication;
 use Tests\TestCase;
@@ -19,6 +20,9 @@ class RecommendationCrossModuleFixtureTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        if (! Schema::hasTable('recommendation_catalog_state')) {
+            $this->markTestSkipped('The six-table contention fixture belongs to the archived reviewed-rule workflow.');
+        }
         require_once base_path('scripts/recommendations/CrossModuleFixture.php');
         require_once base_path('scripts/recommendations/CrossModuleIntegrity.php');
         require_once base_path('scripts/recommendations/CrossModuleAnchor.php');

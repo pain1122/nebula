@@ -3,6 +3,7 @@ import { checkupinoTransport } from "../api/transport";
 import { TransportError } from "../api/wire";
 import { seoSchema } from "./seo";
 import { presentationSchema } from "./publication";
+import { articleBodySchema, articleWriteLimitsSchema } from "./bodyPolicy";
 
 export const contentId = z
   .string()
@@ -37,6 +38,8 @@ export const termSchema = z.object({
   version: versionNumber,
   labels: localized,
   descriptions: localized,
+  description_format: z.literal("html").optional(),
+  seo: z.object({ en: seoSchema.optional(), fa: seoSchema.optional() }).strict().optional(),
   is_active: z.boolean(),
   parent_id: contentId.nullable(),
   currently_active: z.boolean().optional(),
@@ -62,7 +65,7 @@ export const versionSchema = z
         .object({
           title: text,
           summary: text,
-          body_html: text.optional(),
+          body_html: articleBodySchema.optional(),
           seo: seoSchema.optional(),
         })
         .optional(),
@@ -70,7 +73,7 @@ export const versionSchema = z
         .object({
           title: text,
           summary: text,
-          body_html: text.optional(),
+          body_html: articleBodySchema.optional(),
           seo: seoSchema.optional(),
         })
         .optional(),
@@ -90,6 +93,23 @@ export const versionSchema = z
   .refine((v) => (v.schema_version === 3) === (v.presentation !== undefined));
 export const articleSchema = z.object({
   id: contentId,
+  sapiba_imported: z.literal(true).optional(),
+  source_thumbnail_id: contentId.optional(),
+  source_thumbnail_sizes: z
+    .object({
+      width: z.number().int().min(1).max(1600),
+      height: z.number().int().min(1).max(1600),
+      variants: z
+        .array(
+          z.object({
+            id: contentId,
+            width: z.number().int().min(1).max(1600),
+            height: z.number().int().min(1).max(1600),
+          }),
+        )
+        .max(2),
+    })
+    .optional(),
   slug: z.string().max(160),
   author: actor,
   working_state: z.enum(["draft", "in_review", "reviewed", "published"]),
@@ -165,6 +185,7 @@ export const draftContextSchema = z.object({
   composer_enabled: z.boolean().optional(),
   media_enabled: z.boolean().optional(),
   scheduling_available: z.boolean().optional(),
+  limits: articleWriteLimitsSchema.optional(),
   health_catalog: z.object({
     version: z.literal("health-2026-10-22.1"),
     terms: z.array(healthReference.extend({ active: z.boolean() })).max(100),
@@ -191,6 +212,7 @@ export const actionContextSchema = z.object({
       "no_content_change",
       "wrong_state",
       "already_published",
+      "import_publication_hold",
       "incomplete_translation",
       "inactive_taxonomy_reference",
       "media_unavailable",
@@ -299,7 +321,7 @@ export const parsePage = <T>(
     .parse(wire);
   if (raw.data.length > raw.meta.pagination.per_page || raw.data.length > raw.meta.pagination.total)
     throw new Error("Content page bounds rejected.");
-  const data = raw.data.map(parse);
+  const data = raw.data.map((row) => parse(row));
   const ids = data.map(identity);
   if (new Set(ids).size !== ids.length) throw new Error("Duplicate content identities.");
   return { data, pagination: raw.meta.pagination };

@@ -19,7 +19,7 @@ class QuestionnaireSubmissionService
     public function submit(string $slug, array $payload, ?User $user): array
     {
         return DB::transaction(function () use ($slug, $payload, $user): array {
-            $questionnaire = Questionnaire::query()
+            $questionnaire = Questionnaire::query()->scored()
                 ->where('status', 'published')
                 ->where('slug', $slug)
                 ->lockForUpdate()

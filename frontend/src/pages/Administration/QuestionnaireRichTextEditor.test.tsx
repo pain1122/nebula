@@ -37,11 +37,13 @@ vi.mock("ckeditor5", () =>
       "Bold",
       "ClassicEditor",
       "Essentials",
+      "Fullscreen",
       "Heading",
       "Italic",
       "Link",
       "List",
       "Paragraph",
+      "Plugin",
       "Underline",
     ].map((name) => [
       name,
@@ -79,8 +81,13 @@ describe("questionnaire visual content editor", () => {
     const config = questionnaireEditorConfig("fa");
     expect(config.language).toEqual({ ui: "fa", content: "fa" });
     expect(config.translations).toHaveLength(1);
+    expect(config.translations?.[0].fa.dictionary["Enter fullscreen mode"]).toMatch(
+      /\p{Script=Arabic}/u,
+    );
     expect(questionnaireEditorConfig("en").translations).toBeUndefined();
     expect(config.toolbar).toEqual([
+      "fullscreen",
+      "|",
       "undo",
       "redo",
       "|",
@@ -98,6 +105,7 @@ describe("questionnaire visual content editor", () => {
     expect(
       config.plugins?.map((plugin) => (typeof plugin === "string" ? plugin : plugin.pluginName)),
     ).not.toContain("ImageUpload");
+    expect(config.plugins.map((plugin) => plugin.pluginName)).toContain("Fullscreen");
     expect(config.licenseKey).toBe("GPL");
   });
   it("prepares inert safe formatted content before the editor sees it", () => {

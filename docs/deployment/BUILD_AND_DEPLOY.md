@@ -1,8 +1,10 @@
 # Checkupino build and deployment manual
 
-Maintained: November 1, 2026. Repository: `https://github.com/pain1122/nebula.git`, branch `main`.
+Maintained: December 14, 2026 (Asia/Tehran). Repository: `https://github.com/pain1122/nebula.git`, branch `main`.
 
 This is the installation entry point. It covers a new populated demo, source builds, image transfer, an existing-data move, server packaging, checks and recovery. Commands are for the operator; reading this manual does not run them.
+
+For the deployed VPS, start with [the production checkpoint and update procedure](PRODUCTION_OPERATIONS.md#current-vps). A checkout includes code and bundled form definitions. Published WordPress-derived records, cover media, protected accounts and configured assessment/rule state live in each installation. Keep private deployment settings and rollback material with the installation.
 
 ## 1. Choose the installation
 
@@ -490,6 +492,6 @@ Rollback normally restores the previous compatible image/configuration and disab
 
 ## 13. Public server deployment
 
-Use the immutable production path in [PRODUCTION_OPERATIONS.md](PRODUCTION_OPERATIONS.md). Do not expose the bind-mounted demo/default credentials as production. That guide covers build commands, HTTPS/origins, initial root provisioning, migrations, health, backup/release handling and the concrete remaining media/worker integration gates. `docker-compose.prod.yml` is still a production **skeleton**; it does not include the accepted local scanner/parser/socket topology by itself.
+Use the immutable production path in [PRODUCTION_OPERATIONS.md](PRODUCTION_OPERATIONS.md). Its VPS section records the deployed Caddy panel and API and the pending production assessment configuration. The packaging instructions cover new-server HTTPS/origins, initial root provisioning, migrations, health and rollback. The local scanner/parser/socket topology requires separate production integration.
 
 Official platform references above were checked November1. Project-specific sources of truth are the tracked Dockerfiles/Compose files, configuration, lockfiles and current acceptance records. If those change, update this manual and revalidate the affected installation path.

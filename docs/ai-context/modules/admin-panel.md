@@ -1,5 +1,88 @@
 # Admin Panel Context
 
+The December 14 production check found the December 13 static panel entry `index-DNVXYcVp.js` and app `4ed452519456` live. The panel serves guest registration, the `En` and `Fa` selector, signed-in article and assessment routes, and the root-admin Velzon toolbox. The local compiled panel `a9a1e115fb49` was healthy, with the development backend stopped. Use the current queue for the signed-in taxonomy and article checks. [Current task](../../../CURRENT_TASK.md) · [VPS operations](../../deployment/PRODUCTION_OPERATIONS.md#current-vps)
+
+## VPS HTTPS preview
+
+The November 25 deployment serves the Velzon panel and Laravel API under the VPS IP on HTTPS. HTTP redirects to HTTPS. The systemd service `checkupino-public.service` starts Caddy at boot and manages the Let's Encrypt IP certificate and its renewal. The public panel assets and Caddy configuration are under `/opt/checkupino-public`.
+
+Chrome rendered the public sign-in form. The login page, versioned panel asset and API health returned HTTP 200. The guest session request returned HTTP 401 and the CSRF bootstrap issued Secure cookies. The preview containers were healthy. Use the SSH profile for server administration. [IP certificate details](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability)
+
+The HTTPS proxy forwards the panel's web session requests `POST /login`, `POST /logout` and `POST /register` to Laravel. The public sign-in check obtained a CSRF token and reached native credential validation. A guest sign-out returned HTTP 401. Check these routes alongside `/sanctum/csrf-cookie` and `/api/*` when changing the proxy.
+
+For rollback of a panel or app release, use its retained asset directory, image tag and configuration snapshot. Returning the server to private SSH preview uses the November 25 pre-public settings and is a separate operation. [Release rollback](../../deployment/PRODUCTION_OPERATIONS.md#7-update-backup-and-rollback)
+
+## Private VPS SSH access
+
+The Checkupino Windows workstation has a dedicated OpenSSH profile that uses the verified VPS host key. This command opens a server shell and forwards the private preview ports.
+
+```powershell
+ssh.exe -F "$env:USERPROFILE\.ssh\checkupino-preview.conf" checkupino-preview
+```
+
+Keep that shell open while using the panel. The November 25 check returned HTTP 200 through the tunnel for the panel and API. All five preview services were healthy, and Docker is enabled at boot. [Panel](http://localhost:23000/panel/login) · [API health](http://localhost:28080/up)
+
+For a server shell during an existing tunnel, use the `checkupino-vps` alias in the same profile. The preview Compose project is `checkupino_vps_preview` in `/opt/checkupino-preview/release-2026-11-24/runtime`.
+
+## VPS article covers
+
+November 25 private preview. The admin article grid, table, detail and edit screen read imported covers from the restored Sapiba index. The editor and detail view give an attached native thumbnail precedence. The image route requires an active admin or root admin, checks the article and asset IDs together, and verifies the JPEG bytes against the index.
+
+The cover rollout used the `vps-thumbnails-2026-11-25` images. Loopback health and panel entry checks passed. The admin list, detail and editor reads resolved the same sample cover, its JPEG matched the recorded SHA-256, and the index resolved 793 covers. The guest image request returned HTTP 401. Isolated PHP passed 96 tests and the two focused frontend suites passed 83 tests. The signed-in browser refresh is the remaining visual check. Rollback of the cover rollout uses the retained `vps-preview-2026-11-24` app and panel images.
+
+## Article contents
+
+The November 25 update gives admin detail, draft and version previews the same H2, H3 and H4 navigation as the patient reader. The previews remove the recognized legacy contents markers on Farsi articles identified by the Sapiba source index. The administrator can still edit the stored article body. The patient reader retains its existing section URLs.
+
+The public VPS and SSH panel builds passed their entry checks. The live article and draft readers identified both reported imported samples, with 10 and 4 headings after cleanup. Chrome running against Vite followed a Farsi contents link to its heading. The 84 focused frontend tests, 134 isolated PHP tests and TypeScript check passed. For rollback use the prior app and SSH panel `vps-thumbnails-2026-11-25` images and `/opt/checkupino-public/Caddyfile.before-article-contents`.
+
+## Local panel development
+
+Development Compose mounts the Laravel source under `/var/www`. Run Vite against that backend for hot reload while editing the panel. On this workstation the development backend containers already exist, and the compiled local panel uses port 3000. Run these commands from the project root when switching to Vite.
+
+```powershell
+docker compose start db redis app nginx
+docker stop checkupino_prod-admin-1
+Set-Location frontend
+npm.cmd run dev
+```
+
+Use the local panel address. Set `VITE_BACKEND_URL` and `VITE_API_BASE_URL` to the intended Laravel origin and API base when compiling a panel artifact. The VPS uses its own compiled asset directory and app image. [Local panel](http://localhost:3000/panel/) · [Vite file watching](https://vite.dev/config/server-options#server-watch) · [Build guide](../../deployment/PRODUCTION_OPERATIONS.md#2-validate-and-build)
+
+## Taxonomy and translation editor
+
+The category and tag forms use the existing CKEditor toolbar for bilingual descriptions and the existing SEO fields for meta title, meta description, keywords, canonical URL and JSON-LD. These values are saved in versioned taxonomy records. The newer format uses the existing JSON column and requires no migration. Earlier term versions and the article versions pinned to them remain readable. The category parent control uses Velzon colors, server search and scrolling within the dropdown. The article translation checkbox controls the visibility of the language fields and preserves their content, including when saving.
+
+The November 22 update removes the reason prompt from taxonomy and article editing and other routine saves. Taxonomy saves still record a version and audit event. A reason is required for account-state and administrative access changes, doctor verification, payment and booking adjustments, clinical record actions, platform-wide controls, essential record archives, and bulk edits. The editor ships in the current panel. The signed-in checks for saving a category and tag, version readback and bilingual field retention remain open. [Current tasks](../../../CURRENT_TASK.md#remaining-work-in-priority-order)
+
+Isolated PHP passed 181 tests and 1,499 assertions. The 97 focused frontend tests and type check passed. The live read-only check observed revision 30, 13 articles, five categories, all 15 pilot receipt entries, and the original two queued jobs. All 11 imported Farsi drafts read through the normal article snapshot reader.
+
+The operator deployed admin image `166c497f` on November 20. The panel health check, backend health check, and taxonomy route returned HTTP 200. The served entry asset `index-BdXftIEa.js` loads `Taxonomies-BJr09mwr.js` and `Articles-C2hICyGx.js`. The read-only catalog check matched the pilot after the deployment. The extra production MySQL and Redis containers from the interrupted unscoped `up` are in Created state and have never started. The signed-in editor check remains open.
+
+The later editor layout change adds native fullscreen to the shared CKEditor toolbars. It keeps the same draft when leaving fullscreen and keeps the article File Manager accessible while expanded. The taxonomy editing area is 300 px. The tag and profile dialogs use Velzon's responsive extra-large size, including the dashboard profile and display-name dialogs. Isolated Chrome checked five editor and viewport combinations with English and Farsi, a dark editing surface, draft retention, and the article File Manager. At 1440 px the tag dialog measured 1140 px, and at 390 px it measured 374 px. The 134 focused frontend tests, type check, lint, and format checks passed. The healthy panel `0bf2ac81` serves the updated editor assets and passed the [signed-in article Preview](../../deployment/wordpress-recommendation-full-preview-2026-11-19.md#november-20-signed-in-preview).
+
+The local backend binds the workspace source. The operator can run the following from the project root to rebuild and update the admin service.
+
+```powershell
+$editorCompose = @('--project-name', 'checkupino_prod', '--env-file', '.env.production', '--file', 'docker-compose.prod.yml')
+docker compose @editorCompose build admin
+if ($LASTEXITCODE -ne 0) { throw 'The admin build failed.' }
+docker compose @editorCompose up admin --detach --no-deps --no-build --pull never --wait --wait-timeout 60
+```
+
+If an interrupted recreate leaves a stopped panel container and a pending replacement, run `docker compose @editorCompose rm --force admin` before the same `up admin` command. This clears the stopped admin containers. The admin image and rollback tag are retained.
+
+The previous admin image is retained as `checkupino-admin:wp-pilot-compatible-1795189945831`. For a panel rollback, tag it as `checkupino-admin:local` and run the same `up` command. If rich taxonomy versions have been saved, keep the updated backend reader in place. The new editor is required to edit their rich descriptions and SEO.
+
+## Earlier panel checkpoints
+
+November19 new-chat handoff: [agreed goal, stable evidence and ordered resume prompt](../../deployment/wordpress-import-handoff-2026-11-19.md). User plans to resume with GPT-6.2 Sol. The11 articles are REAL external WordPress SQL posts used to calibrate repeatable one-to-one content/metadata/term/recommendation conversion for the remaining corpus; only software health/sync/binding fixtures are synthetic. Shared ACF option lists supply these recommendation references, not solely per-post metadata. Accepted pure pilot remains41 guard tests/11 actual-input sync scenarios/11 ordinary content+stored reads/8 exact recommendation cases/6 client tests covering all11 bodies; [acceptance](../../deployment/wordpress-stabilization-pilot-2026-11-19.md). No import/schema/live save/activation or job consumption. Last observed nine services/backend+panelHTTP200 and unchanged2 articles/3 terms/2 jobs; reinspect runtime. Next reuse accepted plan-v3/verification-v1 to produce the per-ID source/target comparison matrix and classify remaining received corpus patterns BEFORE freezing persistence/apply design. Keep the fixed11 pilot as regression anchor; no guessed rules, title-based deletion or wholesale import. Then propose demonstrated missing mappings and minimum binding/run/item-checkpoint/ordinary writer policy with its actually missing approvals. Original private closeout is immutable; the later handoff receipt records current documentation hashes. Thumbnails/137 screenings/freshness/pregnancy/media/shortcode holds and required sections5/6 remain deferred/open. Preserve dirty/untracked work, operator Compose/build/database ownership, protected accounts/two unrelated jobs, Velzon/ENFA and TASK_LOG150 lines. Never replay accepted writers or transfer other-PC permissions.
+
+Earlier November19 ordinary body/Preview source checkpoint: [acceptance and rollback limits](../../deployment/article-body-policy-2026-11-19.md). PHP133/1026, frontend120 and28 trusted previous-code value/hash comparisons pass. Body caps250000 UTF16/1000000 UTF8 per language,4MiB draft/translations JSON; questionnaires/other snapshots unchanged. Lower writes preserve retained readers; before any long live write retain a coordinated compatible-reader rollback candidate. Older20k/500KB binaries cannot read the accepted longer versions. This source gate remains accepted; current next actions and runtime are in the pilot handoff above. Historical private receipts stay closed.
+
+November18 patient-dashboard checkpoint: requested reading layout/bookmarks/profile modal implemented; source/UI/type/lint/format/ratchets/build pass (PHP41/437; UI115). User explicitly approved source and exact bookmark-table development activation; only that additive migration ran, with FKs/unique index/empty table and selected-count preservation verified. Phone candidate was published/verified, then preview and tunnel stopped; native desktop/modal checks are partial and category-archive/mobile/RTL acceptance remains open. No live bookmark/profile/health save or recommendation activation; flags remain false. Shared source bindings changed: retain old evidence and do not replay accepted writers. [Current report](../../deployment/patient-dashboard-reading-2026-11-18.md).
+
+
 November8 publication/resume index: [changes since imported ac57e6d and exact next steps](../../deployment/recommendation-handoff-2026-11-08.md). Recommendation source and both MySQL lifecycles are complete; clinical review, separately authorized activation and served acceptance remain open. Git excludes local receipts/configuration; a new clone is not an activated runtime.
 
 
@@ -84,7 +167,7 @@ November1 patient article library is implemented/deployed: the user-selected Vel
 - `/panel/users` uses the actual `GET /api/admin/users` resource/envelope, the existing RTK Query transport, and the controlled server table. It supports URL-owned server search, role/registration-range filters, sorting, capped pagination, real states/timestamps, and structured error/retry feedback.
 - Normal admins see patients/doctors; root admins may also select admin accounts. Root accounts are never a directory filter or backend result. Presentation capabilities improve UX; backend policies remain authoritative.
 - User-directory requests remove unsupported parameters and privileged pasted-URL roles. It renders `currentData` so rows from another query are not presented as the current result.
-- Create/edit forms consume shared fields/Dialog/recent-password confirmation and are source/browser verified. Full safe details load before editing; root-only admin changes require reasons. Credential-bearing writes bypass Redux arguments; confirmed success invalidates directory/detail tags. Password/account-state features remain separate and queued.
+- Create/edit forms consume shared fields/Dialog/recent-password confirmation and are source/browser verified. Full safe details load before editing. Creating an admin or changing administrative access requires a reason. Credential-bearing writes bypass Redux arguments; confirmed success invalidates directory/detail tags. Password/account-state features remain separate and queued.
 - October 2 demo items 1/2/4/5/8 are complete. That checkpoint's quality: 47 files/237 tests, 5.40-second build. Gzip/login/safe GET/250 ms directory debounce are deployed/source verified: reads have no preflight, writes retain CSRF; initial JS/CSS transfer falls 78.4%. User explicitly accepts the local warm-me target exception (1,551.3 versus 1,500 ms) and login/users warm-up requirement; about 12.4-second cold login stays documented. PHP-FPM OPcache has ample capacity and source validation remains enabled. Evidence: `docs/deployment/demo-readiness-2026-10-02.md`. Business walkthrough and CI/portability/quarantine remain separate.
 - October 4 role/booking delivery: 48 files/254 frontend tests, quality/page lint, 5.26-second Docker-equivalent reference build and 16 backend tests/70 assertions pass. User rebuilt admin to image 77eeab38; served entry/transport/booking chunks match reference source. Seventeen real-browser checks cover one pending/unpaid reservation, assigned-doctor/other-account visibility, language/refresh/logout, admin directory and root-only toolbox boundaries. No further rebuild is pending. Test workers are two without weakened deadlines/assertions. Evidence and retained partial helper run: `docs/deployment/demo-role-booking-2026-10-04.md`. Sandbox payment is next.
 - Sandbox adds patient-only Pay in sandbox/shared Dialog, paired labels, typed mutations, server availability and real query refresh. Historical October 4 source gates pass 48/260, page lint/build 5.41 seconds and backend 31/190. October 5 checkpoint image 8c8bb2e4 was static/browser verified for failure/new-attempt success, terminal replay safety, language/refresh/logout/isolation and paid doctor visibility on one new booking (reservation 8, patient account 4). MySQL canonical/event facts pass separately. This evidence remains preserved after the upload-controls admin rebuild; no new payment write/rehearsal is claimed. Medical readiness/full golden flow stay open. Evidence and replay limits: `docs/deployment/demo-sandbox-payment-2026-10-04.md`.

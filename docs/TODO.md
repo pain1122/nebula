@@ -1,5 +1,16 @@
 # TODO - Foundation-to-Product Roadmap
 
+## Current execution order
+
+December 14, 2026 (Asia/Tehran). The [active task list](../CURRENT_TASK.md#remaining-work-in-priority-order) owns current priorities. The deployed panel and API serve the native article library and assessment code. Production assessment publication, signed-in acceptance and the remaining product work are listed there. The [NestJS migration guide](architecture/nestjs-panel-port.md) is a porting plan for the current Laravel interfaces.
+
+## Dated roadmap checkpoints
+
+November19 execution priority: CURRENT_TASK4f remains active; sections5/6 are required/deferred. The11 real external WordPress SQL articles are a calibration sample for one-to-one source/target conversion and patterns across the remaining corpus. [Current new-chat handoff](deployment/wordpress-import-handoff-2026-11-19.md) records accepted source checks (41 focused/11 sync/8 recommendation/11 ordinary bodies/6 client tests), unchanged2 articles/3 terms/2 jobs at the last runtime checkpoint and no live import/schema/activation. Next reuse accepted artifacts for the per-ID mapping matrix and classify remaining received source patterns before freezing persistence/apply contracts. Shared ACF option lists, not solely per-post metadata, supply this pilot's recommendation links; no guessed criteria, automatic title-review deletion or bulk apply. Then propose demonstrated missing mappings and minimum binding/run/checkpoint/writer policy. Keep the fixed pilot, original receipts and deferred thumbnail/clinical/media gates. Follow the export-first plan and current handoff; no phone tunnel or repeated hosting export is needed.
+
+November18 patient-dashboard checkpoint: requested reading layout/bookmarks/profile modal implemented; source/UI/type/lint/format/ratchets/build pass (PHP41/437; UI115). User explicitly approved source and exact bookmark-table development activation; only that additive migration ran, with FKs/unique index/empty table and selected-count preservation verified. Phone candidate was published/verified, then preview and tunnel stopped; native desktop/modal checks are partial and category-archive/mobile/RTL acceptance remains open. No live bookmark/profile/health save or recommendation activation; flags remain false. Shared source bindings changed: retain old evidence and do not replay accepted writers. [Current report](deployment/patient-dashboard-reading-2026-11-18.md).
+
+
 November8 publication/resume index: [changes since imported ac57e6d and exact next steps](deployment/recommendation-handoff-2026-11-08.md). Recommendation source and both MySQL lifecycles are complete; clinical review, separately authorized activation and served acceptance remain open. Git excludes local receipts/configuration; a new clone is not an activated runtime.
 
 

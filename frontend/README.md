@@ -1,65 +1,37 @@
-# Checkupino Frontend Workspace
+# Checkupino frontend workspace
 
-This folder contains the active Velzon React-TS admin workspace.
+The Velzon React and Bootstrap panel ships under `/panel/*` for patient, doctor, admin and root-admin sessions. Keep product navigation and role visibility in the manifest and preserve the lazy root-admin toolbox under `/panel/dev/*`. The workspace uses the shared Axios session transport and RTK Query adapters. Clinical forms also use endpoint-specific Zod parsers. [Panel registry](src/panel/registry.ts) · [Manifest](src/modules/checkupino/manifest.ts) · [Transport](src/modules/checkupino/api/transport.ts) · [Clinical read/write hooks](src/modules/checkupino/profiles/useClinicalWrite.ts)
 
-Current status:
-- Migrated from Create React App/react-scripts to Vite.
-- Uses React 18, TypeScript, Bootstrap 5, Reactstrap, Redux, Axios, Formik, and Yup.
-- Approved admin target is React 18 + Bootstrap on a separate admin origin under canonical `/panel/*` routes; F25 canonical route activation and its live role/logout verification are complete.
-- Local Docker static/backend/artifact/browser acceptance passes after the user rebuilt the admin and repaired the development PHP Redis extension. Production environment/TLS, full release workflows, deferred asset disposition, CI, and portability remain open; the panel is not declared production-ready.
-- Active admin login/logout/current-user flow uses Laravel Sanctum session cookies.
-- Guard, header, menu, profile, login, and logout delegate to one observable admin-auth authority; its lightweight and user-confirmed browser gates pass.
-- One RTK Query service is wired through the existing Redux store with endpoint-specific list adapters. The API-backed user directory consumes its typed user endpoint; authenticated identity/role changes clear query data so cache entries cannot carry across sessions.
-- Role-derived presentation capabilities and a UI-agnostic recent-password retry coordinator are implemented and browser-verified.
-- One product registry owns login/admin-home/user-directory metadata, visibility, loaders, breadcrumbs, and relative href composition under one `/panel` basename. `/panel/users` supplies server search, role/date filters, sorting, pagination, and paired English/Farsi labels.
-- The original Velzon design, logo/assets, component composition, classes, controls, and placements are frozen. Multilingual work translates existing text in place through the flag selector; language alone owns RTL/LTR. No custom shell/RTL geometry change is approved.
-- Velzon demo routes are lazy and root-admin-gated under `/panel/dev/*`; fake demo helpers remain and require an import/bundle audit before removal or stronger quarantine.
-- The retained editors pin `react-quilljs` 2.0.4 with Quill 2.0.2 and use modular CKEditor 5. CKEditor is configured with the approved `GPL` key; its distributable notice is `public/THIRD_PARTY_NOTICES.txt`.
+The language chooser shows **En** and **Fa**, and English/Farsi continue to control LTR/RTL respectively. Product date inputs use the shared Solar Hijri picker where the panel needs Persian calendar entry. The existing CKEditor and File Manager serve the article and taxonomy flows. The older editor and template tooling are retained where they are still used. [Language chooser](src/Components/Common/LanguageDropdown.tsx) · [Date input](src/modules/checkupino/forms/SolarDateInput.tsx) · [Editor details](../docs/ai-context/modules/admin-panel.md#taxonomy-and-translation-editor)
 
-## Commands
+## Development
 
-October 1 checkpoint: runtime recovery and the user directory are delivered. Development backend and standalone admin remain separate Compose projects. Use `localhost:3000` with `localhost:8080`, and avoid Vite on Docker's occupied port 3000. Full quality passes 46 files/218 tests; the production build passes in 5.45 seconds. Local browser/runtime evidence is recorded in CURRENT_TASK.md. Phase 3A is authorized; deferred CI, portability, quarantine, and performance work do not block it. Historical Phase 2 counts below are dated evidence, not current results.
-
-Required toolchain (exact, fail-fast through `package.json` `devEngines`):
-
-```text
-Node.js 24.19.0 LTS
-npm 11.17.0
-```
-
-Node.js 24.19.0 ships with npm 11.17.0. Confirm both before running workspace commands:
+Use Node.js **24.19.0** and npm **11.17.0**, as pinned in `package.json`. Run these from this directory with the development backend available on port 8080.
 
 ```bash
 node --version
 npm --version
+npm ci
+npm run dev
 ```
 
+Open `http://localhost:3000/panel/login`. Use a single hostname for both API and panel. If the compiled standalone panel already occupies port 3000, stop that panel with the approved local Compose command or use the compiled build. [Local development workflow](../docs/ai-context/modules/admin-panel.md#local-panel-development)
+
+`VITE_BACKEND_URL` configures the Laravel origin, and `VITE_API_BASE_URL` is the matching API base ending in `/api`. Set both explicitly for a production build, or explicitly leave the API override empty so it derives from the backend origin. A local `.env.local` can otherwise supply the wrong API base. The panel assets build below `/panel/`. Use the deployment guides for building and promoting an artifact. [Runtime settings](src/core/runtime/config.ts) · [Production build](../docs/deployment/PRODUCTION_OPERATIONS.md#2-validate-and-build)
+
+## Checks
+
 ```bash
-npm install
-npm start
-npm run typecheck
-npm test
-npm run test:watch
-npm run lint
-npm run lint:fixtures
-npm run quality:ratchets
-npm run format:check
 npm run quality
 npm run build
 npm run preview
 ```
 
-Dev server:
+The quality command includes the type checker, Vitest, governed lint and formatting checks. The production build and actual browser checks are separate. UI tests use synthetic API fixtures where noted. [Current evidence](../CURRENT_TASK.md#local-panel-delivery) · [Production release](../CURRENT_TASK.md#production-panel-delivery) · [NestJS port guide](../docs/architecture/nestjs-panel-port.md)
 
-```text
-http://localhost:3000/panel/
-```
+## Historical verification
 
-Vite binds the local development and preview servers to IPv4 loopback (`127.0.0.1`) because the current Windows host exposes an unreachable IPv6 `::1` listener for `localhost`. Use `http://localhost:3000/panel/` or `http://127.0.0.1:3000/panel/`; the ordinary `npm run dev` command needs no host override.
-
-`npm start` is kept as Vite muscle memory and runs the Vite dev server.
-
-## Verification Status
+The checkpoints below record earlier slices. Use the current route registry and active task for the live behavior.
 
 Historical frontend build/browser evidence (2026-06-28):
 - `npm run build` succeeds.

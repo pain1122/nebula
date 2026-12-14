@@ -1,10 +1,10 @@
 # Production Docker Skeleton
 
-Status: local demo runtime and user-directory acceptance passed; production environment/release gates remain open
+Status: production packaging reference. The live VPS uses the immutable backend and a Caddy-hosted static panel.
 Created: 2026-06-03
-Last reconciled: 2026-11-01 (operator-guide links and worker boundary)
+Last reconciled: 2026-12-14 (Asia/Tehran).
 
-Current operator entry points are [BUILD_AND_DEPLOY.md](BUILD_AND_DEPLOY.md) and [PRODUCTION_OPERATIONS.md](PRODUCTION_OPERATIONS.md). They separate the full local demo from this immutable server skeleton and list the remaining production media/TLS/worker gates. Older core examples below describe packaging, not a complete clinical release or permission to start workers.
+Current operator entry points are [the installation manual](BUILD_AND_DEPLOY.md) and [production operations](PRODUCTION_OPERATIONS.md). The VPS serves its same-origin panel through Caddy, with the Compose admin available as a loopback preview. The image descriptions below cover the separate-origin packaging path and optional workers. [Current VPS](PRODUCTION_OPERATIONS.md#current-vps)
 
 This deployment path is meant to keep production packaging visible early, so Docker does not become an end-of-project trap.
 

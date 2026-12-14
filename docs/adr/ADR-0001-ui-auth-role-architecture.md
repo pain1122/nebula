@@ -2,7 +2,7 @@
 
 Status: Accepted
 Date: 2026-05-03
-Implementation status updated: 2026-10-04
+Implementation status updated: 2026-12-14 (Asia/Tehran)
 
 ## Context
 The project drifted into a mixed architecture:
@@ -29,7 +29,8 @@ This drift caused duplicated logic, inconsistent enforcement, and fragile behavi
 2. UI boundary migration:
 - Partially complete.
 - Relevant Blade/resources workflows are being migrated into role-specific versions of the established panel. Retain unmigrated sources until their replacement passes acceptance; no template deletion or broad resource rewrite is authorized.
-- `frontend/` is the active Velzon React-TS/Vite panel with one /panel basename, session cookies, the existing language flag/direction ownership, local fonts and retained theme/layout controls.
+- `frontend/` is the deployed Velzon React-TS/Vite panel under one `/panel` basename. Language uses the En and Fa labels and continues to own document direction. Local fonts and the existing theme/layout controls remain part of the shell.
+- The panel serves guest registration, authenticated patient and staff workflows, and lazy root-only `/panel/dev/*`. Signed-in assessment entry was verified locally. Production serves the assessment code and schema with publication of the default form pending. [Current task](../../CURRENT_TASK.md)
 - Admin login/home/users/create/edit and root-only lazy `/panel/dev/*` are deployed and verified. October 4 also delivers patient booking/own reservations and doctor assigned reservations with shared session, role-specific landing/menu/guards and deployed browser acceptance. Evidence: `../deployment/demo-role-booking-2026-10-04.md`; payment/medical/questionnaire/full golden-flow acceptance remains separate.
 - All versions share the existing transport, auth authority, query/cache and manifest contracts, with role-gated routes/navigation and backend-owned authorization. CI, portability and toolbox disposition remain separately deferred.
 

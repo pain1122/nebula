@@ -1,18 +1,20 @@
 # Checkupino production packaging and operations
 
-Maintained: November 1, 2026. Start at [the build/deployment manual](BUILD_AND_DEPLOY.md) for platform requirements, fresh-demo setup and existing-data moves.
+Maintained: December 14, 2026 (Asia/Tehran). Start at [the build/deployment manual](BUILD_AND_DEPLOY.md) for platform requirements, fresh-demo setup and existing-data moves.
 
-## Status and boundary
+## Current VPS
 
-`docker-compose.prod.yml` builds immutable Laravel, API Nginx and React-panel images with persistent database/storage volumes. It is a **server packaging skeleton**, not acceptance of a full public clinical release. Current verified clinical/media operation uses the separate development-backend/parser/scanner topology. The production file has no parser/scanner socket mounts, no dedicated medical runtime and no S3 service. Do not enable production media/scanning by toggling flags alone or attach the local evaluation configuration without a reviewed server deployment package.
+The December 13 release serves application image `4ed452519456` and panel entry `index-DNVXYcVp.js`. The existing deployment uses `checkupino_vps_preview` at `/opt/checkupino-preview/release-2026-11-24/runtime`. Caddy runs in `checkupino-public.service`, serves the public compiled panel, and forwards `/api/*`, `/sanctum/csrf-cookie`, `/up`, permitted storage reads and the browser's POST `/login`, `/logout` and `/register` to the Laravel ingress. The Compose admin is the loopback preview. Production image and Caddy health were verified December 14. [Production checkpoint](../../CURRENT_TASK.md#production-panel-delivery)
 
-This guide gives executable core build/start/migration/provisioning steps and identifies the gates required before public traffic or clinical media activation. It does not turn the demo into a production release by running one Compose command.
+Read-only MySQL verification confirmed 2,234 published articles, nine enabled rules, eleven current targets and zero assessment submissions. The assessment migration is applied and the default assessment is unconfigured. Invitation sign-in continues to open the panel in that state. Publish the default and activate its rule scoring as an explicit production configuration step. The previous image, configuration and SQL backup for this release are retained under `/opt/checkupino-preview/updates/assessment-2026-12-13/before`. Use the host's private release records for artifact digests and access configuration.
+
+The Compose file supplies the immutable Laravel, API Nginx and React-panel packaging for a new server. Its app uses persistent database and storage volumes. The verified development parser/scanner topology is separate from this VPS. Production clinical media, provider activation and worker rollout have their own acceptance gates.
 
 ## 1. Prepare the host and release
 
 Use a supported Linux Docker host for server operation, with Compose v2 and sufficient disk/RAM. Record the Git SHA and build/image IDs. Build from a clean checkout with no old runtime data in its context; the production Dockerfile installs locked vendor and root Vite assets itself, so host PHP/Node/vendor are unnecessary. The separate admin Dockerfile supplies its own Node toolchain.
 
-Use a new server or inspect the existing installation before changes. Do not run the development backend on the production host under the same ports. Choose the intended project explicitly: `checkupino_prod`. Do not expose MySQL/Redis to the public network; the production file gives them no host port mappings.
+Use a new server or inspect the existing installation before changes. The example commands below name `checkupino_prod` for a new installation. On the existing VPS use its recorded project name, file set and private environment. MySQL and Redis have no public host port mappings in the production file.
 
 Copy `.env.production.example` to a new private `.env.production` without overwriting an existing file. Replace **all** placeholder domains, application/database/mail/storage/tenant secrets that apply. Do not copy the local fixture signing seed or known account credentials into production.
 
@@ -24,6 +26,7 @@ Required settings:
 | `APP_KEY` | New cryptographically random key for an empty installation; original key for a restore. Persist outside the image. |
 | `APP_URL` | Real externally reachable HTTPS API origin, for example `https://api.your-domain.tld` |
 | `ADMIN_API_BASE_URL` | Empty to derive APP_URL/api, or the exact reachable API base. Rebuild admin after a change. |
+| `PATIENT_ACCESS_ENABLED`, `PATIENT_ACCESS_PANEL_ORIGIN` | Enable reusable invitation login for an approved deployment, with the exact panel origin. The default comes from private configuration. |
 | `SEED_DEMO_DATA`, `DEMO_SANDBOX_PAYMENTS`, `DEMO_SEED_VERIFIED_MEDIA` | All `false` |
 | DB / MySQL values | `DB_DATABASE=MYSQL_DATABASE`, `DB_USERNAME=MYSQL_USER`, `DB_PASSWORD=MYSQL_PASSWORD`; separate strong `MYSQL_ROOT_PASSWORD` |
 | Session/CORS | Real admin hostname in `SANCTUM_STATEFUL_DOMAINS` (no scheme); exact HTTPS admin origin in `CORS_ALLOWED_ORIGINS`; appropriate shared cookie domain, `SESSION_SECURE_COOKIE=true`, HTTP-only cookies |
@@ -46,6 +49,8 @@ docker compose --project-name checkupino_prod --env-file .env.production --file 
 ```
 
 Stages: `docker/prod/Dockerfile` builds production vendor/root assets, PHP8.3 with Redis/PDO/GD/qpdf and the Nginx public artifact; `frontend/Dockerfile` builds the React panel with its compiled API origin. Do not run `composer update`/`npm install` to bypass lockfile failures. Source builds need registry, OS package, GitHub/qpdf and Composer/npm access; Docker registry mirrors cover only the image registry portion.
+
+For a separately built Caddy panel artifact, set `VITE_BACKEND_URL` and `VITE_API_BASE_URL` explicitly before `npm run build`. Both values must point at the production API origin, and the second must end in `/api`. Check the staged artifact in a browser before switching Caddy. A successful response for `index.html` or its entry script alone can miss a bad compiled origin.
 
 For an AMD64 release on an ARM build machine, explicitly target `linux/amd64` using a reviewed local platform override or build the three Docker targets individually with `docker build --platform linux/amd64`. A native ARM production release has not been accepted. Retain immutable image IDs/registry digests and promote the same verified artifacts rather than rebuilding under an old release tag.
 

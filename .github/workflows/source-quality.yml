@@ -47,18 +47,22 @@ jobs:
         run: composer install --prefer-dist --no-progress
       - name: Run focused tenant and article regression tests
         shell: bash
-        env:
-          APP_ENV: testing
-          DB_CONNECTION: sqlite
-          DB_DATABASE: ':memory:'
-          CACHE_STORE: array
-          SESSION_DRIVER: array
-          QUEUE_CONNECTION: sync
-          MAIL_MAILER: array
         run: |
           set -euo pipefail
-          export APP_KEY="base64:$(php -r 'echo base64_encode(random_bytes(32));')"
-          php artisan test --filter='TenantRegistryServiceTest|FoundationTenantMigrationLifecycleTest|ArticleDraftWriteTest|PatientArticleReadTest|PatientArticleAudienceReadTest|ArticleDisplayLabelsTest|ArticleTaxonomyWriteTest|ArticleAudienceIndexTest'
+          # Reproduce the application's existing isolated-test contract exactly.
+          sandbox=/tmp/checkupino-ci-source
+          storage=/tmp/checkupino-article-source
+          test ! -e "$sandbox" && test ! -e "$storage"
+          mkdir -m 0755 "$sandbox"
+          git archive HEAD | tar -x -C "$sandbox"
+          cp -a vendor "$sandbox/vendor"
+          touch "$sandbox/.env"
+          sudo install -d -o 33 -g 33 -m 0700 "$storage" "$storage/app" "$storage/app/private" "$storage/app/public" "$storage/framework" "$storage/framework/cache" "$storage/framework/cache/data" "$storage/framework/sessions" "$storage/framework/views" "$storage/logs"
+          sudo install -o 33 -g 33 -m 0600 /dev/null "$storage/empty.environment"
+          sudo chown -R 33:33 "$sandbox"
+          key="base64:$(php -r 'echo base64_encode(random_bytes(32));')"
+          cd "$sandbox"
+          sudo -u '#33' env -i PATH=/usr/local/bin:/usr/bin:/bin HOME="$storage" APP_ENV=testing DB_CONNECTION=sqlite DB_DATABASE=:memory: DB_FOREIGN_KEYS=true CACHE_STORE=array SESSION_DRIVER=array QUEUE_CONNECTION=sync MAIL_MAILER=array APP_KEY="$key" LARAVEL_STORAGE_PATH="$storage" APP_CONFIG_CACHE="$storage/config.php" php vendor/bin/phpunit --filter='TenantRegistryServiceTest|FoundationTenantMigrationLifecycleTest|ArticleDraftWriteTest|PatientArticleReadTest|PatientArticleAudienceReadTest|ArticleDisplayLabelsTest|ArticleTaxonomyWriteTest|ArticleAudienceIndexTest'
       - name: Pin frontend npm
         run: npm install --global --ignore-scripts --no-audit --no-fund npm@11.17.0
       - name: Install frontend dependencies

@@ -91,6 +91,28 @@ describe("hosted hospital local provisioning",()=>{
     expect(await screen.findByText("a".repeat(64))).toBeInTheDocument();
     expect(screen.queryByRole("link",{name:"Open local hospital website"})).toBeNull();
   });
+  it("reserves only the admitted production host through the real production route after operator confirmation",async()=>{
+    const prod={...run,mode:"production_plan",status:"reserved",plan_sha256:"b".repeat(64),stages:{validate:shape("complete")}};
+    request.mockImplementation(async r=>r.method==="POST"?response({id,domain:prod.domain,status:"reserved",plan_sha256:prod.plan_sha256},201):r.path===api?response({mode:"production_plan",base_domain:"checkupino.ir",target_subdomain:"synthetic",runs:[]}):response(prod));
+    await mount("/hospitals/new","en",true);
+    const label=await screen.findByLabelText("Subdomain");expect(label).toHaveValue("synthetic");expect(label).toHaveAttribute("readonly");
+    fireEvent.change(screen.getByLabelText(en["siteAppearance.name"]+" (En)"),{target:{value:"Synthetic"}});
+    fireEvent.change(screen.getByLabelText(en["onboarding.field.first_name"]),{target:{value:"Test"}});
+    fireEvent.change(screen.getByLabelText(en["onboarding.field.last_name"]),{target:{value:"Operator"}});
+    fireEvent.change(screen.getByLabelText(en["onboarding.field.email"]),{target:{value:"admin@example.test"}});
+    fireEvent.click(screen.getByRole("button",{name:en["provisioning.review"]}));
+    const reserve=screen.getByRole("button",{name:en["provisioning.reserveProduction"]});expect(reserve).toBeDisabled();
+    expect(request.mock.calls.some(([r])=>r.method==="POST")).toBe(false);
+    fireEvent.click(screen.getByRole("checkbox",{name:/I confirm this is the intended hospital administrator/}));expect(reserve).toBeEnabled();
+    fireEvent.click(reserve);
+    await waitFor(()=>expect(request.mock.calls.some(([r])=>r.method==="POST")).toBe(true));
+    const sent=request.mock.calls.find(([r])=>r.method==="POST")?.[0];expect(sent?.path).toBe(api+"/production-plans");
+    const body=sent?.body as FormData;expect(body.get("subdomain")).toBe("synthetic");expect(body.get("operator_confirmed")).toBe("1");
+    expect(body.get("operator[email]")).toBe("admin@example.test");expect(body.has("operator[password]")).toBe(false);
+    expect(await screen.findByText(prod.plan_sha256)).toBeInTheDocument();
+    expect(screen.queryByRole("link",{name:"Open local hospital website"})).toBeNull();
+    expect(screen.queryByRole("button",{name:"Retry failed stage"})).toBeNull();
+  });
   it("shows failed stage, fetches diagnostics on demand, retries using run id",async()=>{
     request.mockImplementation(async(r)=>{
       if(r.path===api)return response({mode:"simulation",base_domain:"checkupino.ir",runs:[run]});

@@ -37,6 +37,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth:sanctum', 'account.active', 'role:root-admin,sanctum', 'throttle:60,1'])
     ->prefix('/admin/hospital-provisioning')->group(function () {
+        Route::post('/production-plans', \App\Http\Controllers\Api\Admin\ProductionPlanController::class)->middleware('password.confirmed.recent');
         Route::get('/', [\App\Http\Controllers\Api\Admin\HospitalProvisioningController::class, 'index']);
         Route::post('/', [\App\Http\Controllers\Api\Admin\HospitalProvisioningController::class, 'store'])->middleware('password.confirmed.recent');
         Route::get('/{run}', [\App\Http\Controllers\Api\Admin\HospitalProvisioningController::class, 'show'])->whereUlid('run');

@@ -34,3 +34,8 @@ CHANGELOG.md export-ignore
 /frontend/src/modules/checkupino/content/PhysicalBook.css -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 /frontend/src/vendor/stpageflip/page-flip.module.js -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 /routes/console.php text eol=crlf
+
+/database/migrations/patient-access/2026_12_24_000001_create_patient_access_otp_tables.php -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+
+/database/migrations/production-shared-central/2026_12_31_000003_create_shared_catalog_media_grants.php -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+/database/migrations/production-shared-owner/2026_12_31_000002_create_patient_shared_article_refs.php -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

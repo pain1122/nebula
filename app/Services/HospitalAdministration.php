@@ -62,7 +62,10 @@ final class HospitalAdministration
             abort_if($target?->archived_at, 409, 'Archived hospital cannot be changed.');
             if ($target) {
                 $linked=\App\Models\TenantInstance::where('marketplace_hospital_id',$target->id)->lockForUpdate()->get(['id']);
-                foreach ($linked as $tenant) abort_if(\App\Services\Provisioning\HospitalProvisioning::tenantPlanReserved($tenant->id),409,'Reserved hospital installation requires provisioning authorization.');
+                foreach ($linked as $tenant) {
+                    abort_if(\App\Services\Provisioning\HospitalProvisioning::tenantPlanReserved($tenant->id)
+                        || \App\Services\Provisioning\ProductionReservation::protects($tenant->id),409,'Reserved hospital installation requires provisioning authorization.');
+                }
             }
             abort_unless(hash_equals($this->revision($actor, $target), $data['expected_revision']), 409, 'Hospital directory changed; refresh.');
             validator($data, ['slug' => [Rule::unique('marketplace_hospitals', 'slug')->ignore($target?->id)]])->validate();

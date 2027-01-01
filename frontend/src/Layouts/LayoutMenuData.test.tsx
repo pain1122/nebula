@@ -153,7 +153,7 @@ describe("role-loaded navigation data", () => {
 
     const labels = await screen.findByText(/Developer Toolbox/);
     expect(labels).toHaveTextContent(
-      "navigation.settings|generalSettings.title|product.navigation.uploadLimits|siteAppearance.title|Developer Toolbox",
+      "navigation.settings|generalSettings.title|product.navigation.uploadLimits|siteAppearance.title|smsTemplates.title|Developer Toolbox",
     );
     expect(labels).toHaveTextContent("users.staff");
     expect(labels).not.toHaveTextContent("product.navigation.system");

@@ -70,6 +70,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Verify frontend types, unit tests and lint
         working-directory: frontend
+        env:
+          VITE_BACKEND_URL: http://127.0.0.1:8080
         run: |
           npm run typecheck
           npm test

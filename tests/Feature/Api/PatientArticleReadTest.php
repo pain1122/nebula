@@ -35,7 +35,7 @@ class PatientArticleReadTest extends TestCase
 
     public static function roles(): array
     {
-        return [['guest', 401], ['doctor', 403], ['admin', 403], ['root-admin', 403], ['patient', 200]];
+        return [['guest', 401], ['doctor', 403], ['admin', 200], ['root-admin', 200], ['patient', 200]];
     }
 
     #[DataProvider('roles')]
@@ -55,6 +55,21 @@ class PatientArticleReadTest extends TestCase
             if ($status !== 200) {
                 $response->assertDontSee('Heart health');
             }
+        }
+
+        // Admins can inspect the same published reader as patients under their
+        // own identity, but may not browse patient-specific state or drafts.
+        if (in_array($role, ['admin', 'root-admin'], true)) {
+            $draft = $this->articleFixture($author, 'staff-hidden-draft');
+            $this->getJson('/api/my/articles')->assertOk()
+                ->assertJsonPath('meta.pagination.total', 1)
+                ->assertJsonPath('data.0.title', 'Heart health');
+            $this->getJson('/api/my/articles/'.$article->public_id)->assertOk()
+                ->assertJsonPath('data.title', 'Heart health')->assertJsonMissingPath('data.working');
+            $this->getJson('/api/my/articles/'.$draft->public_id)->assertNotFound();
+            $this->getJson('/api/my/articles?bookmarked=1')->assertForbidden();
+            $this->getJson('/api/my/articles?assigned=1')->assertForbidden();
+            $this->getJson('/api/my/article-bookmarks')->assertForbidden();
         }
     }
 

@@ -1,0 +1,72 @@
+name: Checkupino source quality
+on:
+  push:
+    branches:
+      - release/razavi-production-source-20270101
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Set up exact Node version
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.19.0'
+      - name: Run portable provisioning contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t tests < <(find scripts/hospital-provisioning -maxdepth 1 -name '*.test.mjs' ! -name 'production-private-artifacts-writer.test.mjs' ! -name 'production-private-environment-writer.test.mjs' | sort)
+          test "${#tests[@]}" -gt 0
+          node --test "${tests[@]}"
+          # Native fixed-host filesystem tests require isolated containers and the
+          # exact qualified private panel fixture. Their release proof is separate.
+      - name: Establish PHP runtime
+        uses: shivammathur/setup-php@2282b6a082fc605c8320908a4cca3a5d1ca6c6fe
+        with:
+          php-version: '8.3'
+          extensions: mbstring, dom, curl, fileinfo, gd, intl, pdo_sqlite, zip, bcmath, pcntl, exif
+          coverage: none
+          tools: composer:v2
+      - name: Validate PHP syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          find app config database/migrations tests/Acceptance -type f -name '*.php' -print0 | xargs -0 -n1 php -l >/dev/null
+          php -l routes/api.php
+      - name: Install backend dependencies
+        env:
+          COMPOSER_NO_INTERACTION: '1'
+        run: composer install --prefer-dist --no-progress
+      - name: Run focused tenant and article regression tests
+        shell: bash
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ':memory:'
+          CACHE_STORE: array
+          SESSION_DRIVER: array
+          QUEUE_CONNECTION: sync
+          MAIL_MAILER: array
+        run: |
+          set -euo pipefail
+          export APP_KEY="base64:$(php -r 'echo base64_encode(random_bytes(32));')"
+          php artisan test --filter='TenantRegistryServiceTest|FoundationTenantMigrationLifecycleTest|ArticleDraftWriteTest|PatientArticleReadTest|PatientArticleAudienceReadTest|ArticleDisplayLabelsTest|ArticleTaxonomyWriteTest|ArticleAudienceIndexTest'
+      - name: Pin frontend npm
+        run: npm install --global --ignore-scripts --no-audit --no-fund npm@11.17.0
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+      - name: Verify frontend types, unit tests and lint
+        working-directory: frontend
+        run: |
+          npm run typecheck
+          npm test
+          npm run lint

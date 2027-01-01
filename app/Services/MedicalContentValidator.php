@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\FileUploadPolicy;
+use App\Support\EditorialPdfStructurePolicy;
 use App\Support\MedicalContentPolicy;
 use App\Support\MedicalContentProtocol;
 use DomainException;
@@ -23,10 +24,20 @@ class MedicalContentValidator
             return $this->validateLocally($stream, $mime);
         }
         try {
-            return (new MedicalContentProtocol)->validateRemotely($stream, $mime, $this->policy(), $this->capacity(), config('medical_parser.socket'));
+            return (new MedicalContentProtocol)->validateRemotely($stream, $mime, $this->policy(), $this->capacity(), $this->socket(), $this->purpose());
         } catch (Throwable) {
             throw new DomainException('Medical content validation did not pass; file access remains blocked.');
         }
+    }
+
+    protected function socket(): mixed
+    {
+        return config('medical_parser.socket');
+    }
+
+    protected function purpose(): string
+    {
+        return 'medical';
     }
 
     protected function inlineAllowed(): bool
@@ -83,11 +94,11 @@ class MedicalContentValidator
             $validator = $mime === 'application/pdf'
                 ? $this->pdf($path, $policy, $deadline)
                 : $this->image($path, $mime, $policy, $deadline);
-            if (! hash_equals($policy->revision, $this->policy()->revision)) {
+            if (! hash_equals($policy->revisionForPurpose($this->purpose()), $this->policy()->revisionForPurpose($this->purpose()))) {
                 throw new DomainException;
             }
 
-            return ['content_policy_revision' => $policy->revision, 'content_validator' => $validator];
+            return ['content_policy_revision' => $policy->revisionForPurpose($this->purpose()), 'content_validator' => $validator];
         } catch (Throwable) {
             // Never expose parser output, metadata, paths or embedded document text.
             throw new DomainException('Medical content validation did not pass; file access remains blocked.');
@@ -135,13 +146,13 @@ class MedicalContentValidator
             throw new DomainException;
         }
         $forbidden = array_fill_keys([...$policy->rules['pdf']['forbidden_names'], '/Encrypt'], true);
-        $walk = function (mixed $value) use (&$walk, $forbidden): void {
+        $walk = function (mixed $value, bool $allowStructureAttribute = false) use (&$walk, $forbidden): void {
             if (is_string($value) && isset($forbidden[$value])) {
                 throw new DomainException;
             }
             if (is_array($value)) {
                 foreach ($value as $key => $item) {
-                    if (is_string($key) && (isset($forbidden[$key]) || str_starts_with($key, 'n:'))) {
+                    if (is_string($key) && ((isset($forbidden[$key]) && !($key==='/A' && $allowStructureAttribute)) || str_starts_with($key, 'n:'))) {
                         throw new DomainException;
                     }
                     if (is_string($item) && str_starts_with($item, 'n:')) {
@@ -151,9 +162,22 @@ class MedicalContentValidator
                 }
             }
         };
-        $walk($objects);
+        if ($this->purpose()==='editorial_pdf') {
+            // Only the top-level dictionary of a verified tagged structure element may use /A.
+            // Recursion never inherits the exception; nested actions still fail closed.
+            foreach($objects as $objectKey=>$object) {
+                if (is_array($object) && isset($object['value']) && is_array($object['value'])
+                    && EditorialPdfStructurePolicy::allows($objects,$objectKey,$object['value'])) {
+                    foreach($object as $key=>$value) $walk($value,$key==='value');
+                } else {
+                    $walk($object);
+                }
+            }
+        } else {
+            $walk($objects);
+        }
 
-        return 'qpdf-'.$match[1].'/medical-v1';
+        return 'qpdf-'.$match[1].($this->purpose()==='editorial_pdf'?'/editorial-v1':'/medical-v1');
     }
 
     private function image(string $path, string $mime, MedicalContentPolicy $policy, float $deadline): string

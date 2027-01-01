@@ -18,6 +18,7 @@ import {
   useClinicalWrite,
 } from "../../modules/checkupino/profiles/useClinicalWrite";
 import { RecentPasswordDialog } from "../../modules/checkupino/overlays";
+import HospitalProvisioningPage, { useProvisioningAvailable } from "./HospitalProvisioning";
 import { normalizeProductLocale } from "../../modules/checkupino/preferences/localization";
 
 export default function Hospitals() {
@@ -40,7 +41,7 @@ export default function Hospitals() {
         <Card>
           <CardHeader className="d-flex flex-wrap justify-content-between gap-2">
             <h1 className="h5 mb-0">{t("adminManage.hospitals")}</h1>
-            {capabilities.manageMarketplaceUsers && (
+            {(capabilities.manageMarketplaceUsers || capabilities.managePlatformConfiguration) && (
               <Link to="/hospitals/new" className="btn btn-success">
                 {t("onboarding.newHospital")}
               </Link>
@@ -250,7 +251,15 @@ export function HospitalPage({ creating = false }: { readonly creating?: boolean
   );
 }
 export function HospitalCreate() {
-  return <HospitalPage creating />;
+  const { capabilities } = useShellAuth();
+  const { t } = useTranslation();
+  const status = useProvisioningAvailable(capabilities.managePlatformConfiguration === true);
+  const [directoryOnly, setDirectoryOnly] = useState(false);
+  if (status === "loading") return <div className="page-content"><Container fluid><output>{t("onboarding.loading")}</output></Container></div>;
+  if (status === "error") return <div className="page-content"><Container fluid><p role="alert">{t("provisioning.loadError")}</p><Link to="/hospitals">{t("onboarding.backToList")}</Link></Container></div>;
+  if (status === "available") return <HospitalProvisioningPage />;
+  if (capabilities.managePlatformConfiguration && !directoryOnly) return <div className="page-content"><Container fluid><p className="alert alert-warning" aria-live="polite">{t("provisioning.directoryOnlyNotice")}</p><button type="button" className="btn btn-outline-primary" onClick={()=>setDirectoryOnly(true)}>{t("provisioning.directoryOnly")}</button> <Link className="btn btn-light" to="/hospitals">{t("onboarding.backToList")}</Link></Container></div>;
+  return <><div className="alert alert-warning mb-0" aria-live="polite">{t("provisioning.directoryOnlyNotice")}</div><HospitalPage creating /></>;
 }
 
 function HospitalForm({
@@ -277,7 +286,7 @@ function HospitalForm({
           name: "",
           slug: "",
           timezone: "Asia/Tehran",
-          country_code: null,
+          country_code: "IR",
           province: null,
           city: null,
           address: null,
@@ -293,8 +302,6 @@ function HospitalForm({
   const textKeys = [
     "name",
     "slug",
-    "timezone",
-    "country_code",
     "province",
     "city",
     "address",
@@ -379,7 +386,7 @@ function HospitalForm({
                     <input
                       id={"hospital-" + key}
                       className="form-control"
-                      required={["name", "slug", "timezone"].includes(key)}
+                      required={["name", "slug"].includes(key)}
                       value={data[key] ?? ""}
                       type={
                         key === "contact_email" ? "email" : key === "website_url" ? "url" : "text"
@@ -387,23 +394,16 @@ function HospitalForm({
                       maxLength={
                         key === "website_url"
                           ? 2048
-                          : key === "country_code"
-                            ? 2
-                            : key === "timezone"
-                              ? 64
-                              : key === "contact_phone"
-                                ? 30
-                                : ["province", "city"].includes(key)
-                                  ? 120
-                                  : 255
+                          : key === "contact_phone"
+                            ? 30
+                            : ["province", "city"].includes(key)
+                              ? 120
+                              : 255
                       }
                       onChange={(event) =>
                         setData((value) => ({
                           ...value,
-                          [key]:
-                            key === "country_code"
-                              ? event.target.value.toUpperCase() || null
-                              : event.target.value || null,
+                          [key]: event.target.value || null,
                         }))
                       }
                     />

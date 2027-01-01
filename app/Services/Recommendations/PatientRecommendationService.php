@@ -3,6 +3,7 @@
 namespace App\Services\Recommendations;
 
 use App\Models\User;
+use App\Services\Content\ArticleAudience;
 use App\Services\Content\PatientArticleRead;
 use App\Services\Health\PatientHealthService;
 use App\Services\Intake\IntakeAdvice;
@@ -31,10 +32,16 @@ final class PatientRecommendationService
 
     private function suggest(Request $request, #[SensitiveParameter] ?array $assessment, ?User $patient): array
     {
-        abort_if(array_diff(array_keys($request->query()), ['language', 'article_id', 'category_id', 'source_thumbnails', 'include_categories']), 422);
-        $query = validator($request->query(), ['language' => 'sometimes|in:en,fa', 'article_id' => 'required_with:category_id|string|ulid',
-            'category_id' => 'sometimes|string|ulid',
-            'source_thumbnails' => 'sometimes|in:1', 'include_categories' => 'sometimes|in:1'])->validate();
+        $audienceEnabled = config('article_content.audience_enabled') === true;
+        $languages = $audienceEnabled ? ArticleAudience::LANGUAGES : ArticleAudience::LEGACY_LANGUAGES;
+         $idRule=app(\App\Services\Content\ArticleSourceIdentity::class)->enabled()?'regex:/\A'.\App\Services\Content\ArticleSourceIdentity::ROUTE_PATTERN.'\z/':'ulid';
+        $rules = ['language' => 'sometimes|in:'.implode(',', $languages), 'article_id' => ['required_with:category_id','string',$idRule],
+            'category_id' => ['sometimes','string',$idRule], 'source_thumbnails' => 'sometimes|in:1', 'include_categories' => 'sometimes|in:1'];
+        if ($audienceEnabled) {
+            $rules['label_language'] = 'sometimes|in:'.implode(',', $languages);
+        }
+        abort_if(array_diff(array_keys($request->query()), array_keys($rules)) !== [], 422);
+        $query = validator($request->query(), $rules)->validate();
         $includeCategories = isset($query['include_categories']);
         $unavailable = ['state' => 'unavailable', 'items' => []] + ($includeCategories ? ['categories' => []] : []);
         if (! $this->authority->patientMatchingEnabled()) {
@@ -57,6 +64,7 @@ final class PatientRecommendationService
                 $owner->setRelation('roles', $owner->roles()->sharedLock()->get());
             }
             abort_unless($owner->roles->pluck('name')->sort()->values()->all() === ['patient'], 403);
+            $this->articles->requireAudienceReady();
             $submission = $assessment === null ? $this->intakes->latestForRecommendations($owner) : null;
             if ($assessment === null && ($submission === null || ! IntakeDefinition::completed($submission->payload))
                 && $this->intakes->hasPublishedDefault()) {
@@ -64,23 +72,24 @@ final class PatientRecommendationService
             }
             $articleId = strtolower($query['article_id'] ?? '');
             $categoryId = isset($query['category_id']) ? strtolower($query['category_id']) : null;
-            $education = $categoryId !== null && $this->articles->recommendationCatalog($articleId, $categoryId);
             $requestedLanguage = $query['language'] ?? 'en';
+            $labelLanguage = $query['label_language'] ?? $requestedLanguage;
+            $education = $categoryId !== null && $this->articles->recommendationCatalog($articleId, $categoryId, $requestedLanguage);
             $rules = $this->matcher->rules();
             if ($rules === [] && ! $includeCategories) {
                 return $unavailable;
             }
             $profile = $assessment ?? ($submission === null ? null : IntakeAdvice::profile($submission, $owner));
             $categories = $includeCategories
-                ? ['categories' => $this->articles->savedRecommendationCategories($profile['recommendation_categories'] ?? [], $requestedLanguage)]
+                ? ['categories' => $this->articles->savedRecommendationCategories($profile['recommendation_categories'] ?? [], $requestedLanguage, $labelLanguage)]
                 : [];
             if ($rules === []) {
                 return $categories + $unavailable;
             }
             $profile ??= $this->health->read($owner);
-            [$matches, $unknown, $confirmationRequired] = $this->matcher->match($rules, $owner, $profile, $requestedLanguage, $articleId);
+            [$matches, $unknown, $confirmationRequired] = $this->matcher->match($rules, $owner, $profile, $labelLanguage, $articleId);
             $placements = $this->articles->recommendationPlacements(
-                array_column($matches, 'version_id'), $categoryId, $education,
+                array_column($matches, 'version_id'), $categoryId, $education, $requestedLanguage,
             );
             $selection = [];
             foreach ($matches as $id => $match) {
@@ -92,7 +101,7 @@ final class PatientRecommendationService
                     }
                 }
             }
-            $cards = $this->articles->recommendationCards($selection, $requestedLanguage, isset($query['source_thumbnails']), $education);
+            $cards = $this->articles->recommendationCards($selection, $requestedLanguage, isset($query['source_thumbnails']), $education, $labelLanguage);
             $items = [];
             foreach (array_keys($selection) as $id) {
                 $items[] = ['article' => $cards[$id]] + array_diff_key($matches[$id], ['version_id' => true]);

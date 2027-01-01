@@ -17,6 +17,8 @@ import {
   type GeneralScope,
 } from "../modules/checkupino/settings/general";
 import GeneralSettings from "../pages/Administration/GeneralSettings";
+import HospitalSiteAppearance from "../pages/Administration/HospitalSiteAppearance";
+import { SiteAppearanceProvider } from "../modules/checkupino/settings/SiteAppearance";
 
 const { execute, authority, auth } = vi.hoisted(() => ({
   execute: vi.fn<(request: TransportRequest) => Promise<TransportResponse<unknown>>>(),
@@ -31,6 +33,7 @@ vi.mock("../modules/checkupino/api/transport", async (original) => ({
   checkupinoTransport: { request: execute },
 }));
 vi.mock("../Layouts/ShellAuthContext", () => ({ useShellAuth: () => auth }));
+vi.mock("../Components/Hooks/UserHooks", () => ({ useProfile: () => ({ userProfile: auth.userProfile }) }));
 vi.mock("../modules/checkupino/auth/authority", () => ({
   adminAuthAuthority: {
     getSnapshot: () => ({ identity: authority.identity }),
@@ -120,15 +123,25 @@ const result = (r: TransportRequest) => {
     },
   });
 };
-const normal = async (r: TransportRequest) =>
-  r.method === "GET" ? reply(wire(r.query?.scope_type as GeneralScope)) : result(r);
+const emptyAppearance = {
+  name: { en: "", fa: "" }, slogan: { en: "", fa: "" }, notice: { en: "", fa: "" },
+  logo_url: "", accent_color: "", secondary_color: "",
+};
+const normal = async (r: TransportRequest) => {
+  if (r.path === "/api/site-appearance") return reply({ data: { ...emptyAppearance, hospital_site: false } });
+  if (r.path === "/api/admin/site-appearance") {
+    const body = r.body as { settings?: typeof emptyAppearance } | undefined;
+    return reply({ data: { settings: body?.settings ?? emptyAppearance, revision: "c".repeat(64) } });
+  }
+  return r.method === "GET" ? reply(wire(r.query?.scope_type as GeneralScope)) : result(r);
+};
 const writes = () => execute.mock.calls.map(([r]) => r).filter((r) => r.method === "PUT");
 const holdCard = () => document.querySelector('[data-general-setting="hold"]') as HTMLElement;
 const holdInput = () =>
   screen.getByLabelText(
     en["generalSettings.newValue"].replace("{{setting}}", en["generalSettings.hold"]),
   );
-async function page(locale: "en" | "fa" = "en") {
+async function page(locale: "en" | "fa" = "en", appearance = false) {
   const instance = Object.assign(createInstance(), {
     reportNamespaces: { addUsedNamespaces: () => {}, getUsedNamespaces: () => [] },
   });
@@ -141,11 +154,13 @@ async function page(locale: "en" | "fa" = "en") {
   const view = render(
     <I18nextProvider i18n={instance}>
       <MemoryRouter>
-        <GeneralSettings />
+        {appearance ? (
+          <SiteAppearanceProvider><HospitalSiteAppearance /></SiteAppearanceProvider>
+        ) : <GeneralSettings />}
       </MemoryRouter>
     </I18nextProvider>,
   );
-  if (auth.capabilities.managePlatformConfiguration)
+  if (!appearance && auth.capabilities.managePlatformConfiguration)
     await screen.findByLabelText(
       (locale === "en" ? en : fa)["generalSettings.newValue"].replace(
         "{{setting}}",
@@ -181,6 +196,50 @@ beforeEach(() => {
 });
 
 describe("general settings controls", () => {
+  it("publishes site appearance from its dedicated page with the current site revision", async () => {
+    await page("en", true);
+    const name = await screen.findByLabelText(`${en["siteAppearance.name"]} (En)`);
+    fireEvent.change(name, { target: { value: "Pilot Hospital A" } });
+    await userEvent.click(screen.getByRole("button", { name: en["siteAppearance.save"] }));
+    await screen.findByText(en["siteAppearance.saved"]);
+    expect(writes()).toHaveLength(1);
+    expect(writes()[0]).toMatchObject({
+      path: "/api/admin/site-appearance",
+      body: { revision: "c".repeat(64), settings: { name: { en: "Pilot Hospital A", fa: "" } } },
+    });
+  });
+
+  it("uses independent primary and secondary color pickers on the dedicated appearance page", async () => {
+    await page("en", true);
+    const primary = await screen.findByLabelText(en["siteAppearance.accent_color"]);
+    const secondary = screen.getByLabelText(en["siteAppearance.secondary_color"]);
+    expect(primary).toHaveAttribute("type", "color");
+    expect(secondary).toHaveAttribute("type", "color");
+    fireEvent.change(primary, { target: { value: "#235da8" } });
+    fireEvent.change(secondary, { target: { value: "#147451" } });
+    await userEvent.click(screen.getByRole("button", {
+      name: `${en["siteAppearance.resetColor"]} · ${en["siteAppearance.accent_color"]}`,
+    }));
+    await userEvent.click(screen.getByRole("button", { name: en["siteAppearance.save"] }));
+    await screen.findByText(en["siteAppearance.saved"]);
+    expect(writes()[0]).toMatchObject({
+      body: { settings: { accent_color: "", secondary_color: "#147451" } },
+    });
+  });
+  it("keeps General Settings free of duplicate appearance controls and protected appearance reads", async () => {
+    await page();
+    expect(screen.queryByRole("heading", { name: en["siteAppearance.title"] })).toBeNull();
+    expect(execute.mock.calls.some(([r]) => r.path === "/api/admin/site-appearance")).toBe(false);
+    expect(holdInput()).toBeInTheDocument();
+  });
+
+  it("keeps the dedicated main-site appearance editor root-only", async () => {
+    auth.userProfile.roles = ["admin"];
+    await page("en", true);
+    expect(await screen.findByRole("alert")).toHaveTextContent(en["siteAppearance.hospitalOnly"]);
+    expect(execute.mock.calls.some(([r]) => r.path === "/api/admin/site-appearance")).toBe(false);
+  });
+
   it.each(["en", "fa"] as const)(
     "shows %s cards, inheritance, explicit applicability and operator fallback",
     async (locale) => {
@@ -191,7 +250,7 @@ describe("general settings controls", () => {
       expect(document.body.textContent).not.toMatch(
         /generalSettings\.|secret_reference|expected_revision/,
       );
-      expect(execute.mock.calls.map(([r]) => r.query?.scope_type)).toEqual([
+      expect(execute.mock.calls.filter(([r]) => r.path !== "/api/admin/site-appearance").map(([r]) => r.query?.scope_type)).toEqual([
         "platform",
         "site",
         "platform",
@@ -263,7 +322,7 @@ describe("general settings controls", () => {
       confirmed: true,
       expected_revision: "a".repeat(64),
     });
-    const calls = execute.mock.calls.map(([r]) => r);
+    const calls = execute.mock.calls.map(([r]) => r).filter((r) => r.path !== "/api/admin/site-appearance");
     expect(
       calls.slice(
         0,

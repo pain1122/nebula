@@ -1,3 +1,4 @@
+import { useArticleAudience } from "../../modules/checkupino/patientArticles/audienceView";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useShellAuth } from "../../Layouts/ShellAuthContext";
@@ -9,7 +10,8 @@ import {
 export default function BookmarkButton({ articleId }: { readonly articleId: string }) {
   const { t } = useTranslation();
   const { userProfile } = useShellAuth();
-  const read = useArticleBookmarksQuery();
+  const { enabled, language } = useArticleAudience();
+  const read = useArticleBookmarksQuery(enabled ? language : undefined);
   const [save, mutation] = useSaveArticleBookmarkMutation();
   const [failed, setFailed] = useState(false);
   const active = useRef<{ abort(): void } | null>(null);
@@ -29,7 +31,7 @@ export default function BookmarkButton({ articleId }: { readonly articleId: stri
         onClick={async () => {
           if (!ready || active.current) return;
           setFailed(false);
-          const request = save({ articleId, saved: !saved });
+          const request = save({ articleId, saved: !saved, ...(enabled ? { language } : {}) });
           active.current = request;
           try {
             await request.unwrap();

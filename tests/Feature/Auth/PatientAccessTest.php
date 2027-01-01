@@ -64,6 +64,17 @@ class PatientAccessTest extends TestCase
         $this->verify($token)->assertOk();
     }
 
+    public function test_previous_invitation_codes_remain_usable_after_issuing_the_copyable_link(): void
+    {
+        $patient = $this->patient();
+        $legacy = str_repeat('f', 64);
+        Storage::disk('local')->put('patient-access/'.hash('sha256', $legacy), $patient->public_id, 'private');
+
+        $this->assertNotSame($legacy, $this->token($patient));
+        $this->verify($legacy)->assertOk();
+        $this->assertAuthenticatedAs($patient, 'web');
+    }
+
     public function test_link_login_requires_a_completed_assessment_before_panel_access(): void
     {
         $label = ['en' => 'Synthetic', 'fa' => 'Synthetic'];

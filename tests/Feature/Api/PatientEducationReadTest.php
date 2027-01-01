@@ -60,6 +60,27 @@ class PatientEducationReadTest extends TestCase
             ->assertJsonPath('data.body_html', '<p>Synthetic educational content.</p>');
     }
 
+    public function test_staff_preview_uses_the_published_education_article_without_mixing_catalogues(): void
+    {
+        config(['article_content.enabled' => true]);
+        $author = User::factory()->admin()->create();
+        $marker = $this->termFixture($author, 'tag', SapibaEducationCatalog::ARTICLE_TAG);
+        $category = $this->termFixture($author, 'category', 'surgery');
+        $education = $this->publishFixture($this->articleFixture($author, 'education-preview', [$marker, $category]), $author);
+        $related = $this->publishFixture($this->articleFixture($author, 'education-related', [$marker, $category]), $author);
+        $regular = $this->publishFixture($this->articleFixture($author, 'regular-preview', [$category]), $author);
+        $draft = $this->articleFixture($author, 'education-unpublished', [$marker, $category]);
+        $path = '/api/my/articles/'.$education->public_id;
+        $this->actingAs($author)->getJson($path.'?language=fa&include_related=1&source_thumbnails=1')->assertOk()
+            ->assertJsonPath('data.id', $education->public_id)->assertJsonPath('data.content_language', 'fa')
+            ->assertJsonCount(1, 'data.related.items')->assertJsonPath('data.related.items.0.id', $related->public_id);
+        $this->getJson('/api/my/articles?language=fa')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $regular->public_id);
+        $this->getJson('/api/my/articles/'.$draft->public_id.'?language=fa')->assertNotFound();
+        $this->actingAs(User::factory()->patient()->create())->getJson($path.'?language=fa')->assertNotFound();
+        $this->getJson('/api/my/education/articles/'.$education->public_id.'?language=fa')->assertOk();
+    }
+
     public function test_category_search_matches_only_published_education_articles_in_the_selected_category(): void
     {
         config(['article_content.enabled' => true]);
@@ -86,6 +107,40 @@ class PatientEducationReadTest extends TestCase
         $this->getJson($query.'&q='.str_repeat('a', 121))->assertUnprocessable();
         $this->getJson('/api/my/education/articles/'.$match->public_id.'?include_related=1&category_id='.$category->public_id)
             ->assertOk()->assertJsonCount(1, 'data.related.items')->assertJsonPath('data.related.items.0.id', $related->public_id);
+    }
+
+    public function test_additional_topics_reuses_categories_for_articles_outside_the_main_sections(): void
+    {
+        config(['article_content.enabled' => true]);
+        $author = User::factory()->admin()->create();
+        $marker = $this->termFixture($author, 'tag', SapibaEducationCatalog::ARTICLE_TAG);
+        $selfcare = $this->termFixture($author, 'category', 'selfcare');
+        $selfcareChild = $this->termFixture($author, 'category', 'sapiba-edu-heart', 'Heart', $selfcare);
+        $surgery = $this->termFixture($author, 'category', 'surgery', 'General surgery');
+        $recovery = $this->termFixture($author, 'category', 'sapiba-edu-recovery', 'Recovery', $surgery);
+        $empty = $this->termFixture($author, 'category', 'sapiba-edu-empty');
+        $included = $this->publishFixture($this->articleFixture($author, 'edu-recovery', [$marker, $recovery], 'Recovery guide'), $author);
+        $uncategorized = $this->publishFixture($this->articleFixture($author, 'edu-no-category', [$marker]), $author);
+        $dual = $this->publishFixture($this->articleFixture($author, 'edu-main-and-other', [$marker, $selfcareChild, $recovery]), $author);
+        $this->publishFixture($this->articleFixture($author, 'ordinary-recovery', [$recovery]), $author);
+        $this->articleFixture($author, 'unpublished-recovery', [$marker, $empty]);
+
+        $path = '/api/my/education/sections/additional-topics';
+        $this->getJson($path)->assertUnauthorized();
+        $this->actingAs(User::factory()->patient()->create());
+        $this->getJson($path)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonCount(1, 'meta.education.children')->assertJsonPath('meta.education.children.0.id', $surgery->public_id)
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $uncategorized->public_id);
+        $this->getJson($path.'?category_id='.$surgery->public_id)->assertOk()->assertJsonCount(0, 'data')
+            ->assertJsonPath('meta.education.children.0.id', $recovery->public_id);
+        $this->getJson($path.'?category_id='.$recovery->public_id.'&q=Recovery')->assertOk()
+            ->assertJsonPath('meta.education.trail.0.id', $surgery->public_id)
+            ->assertJsonPath('meta.education.trail.1.id', $recovery->public_id)
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $included->public_id);
+        $this->getJson($path.'?category_id='.$selfcareChild->public_id)->assertNotFound();
+        $this->getJson($path.'?category_id='.$empty->public_id)->assertNotFound();
+        $this->getJson('/api/my/education/sections/selfcare?category_id='.$selfcareChild->public_id)->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $dual->public_id);
     }
 
     public function test_leaf_sections_list_articles_and_reject_invalid_requests(): void

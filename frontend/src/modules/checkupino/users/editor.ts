@@ -5,6 +5,7 @@ import { z } from "../forms";
 import type { AdminDirectoryUser } from "./directory";
 
 export interface AdminUser extends AdminDirectoryUser {
+  readonly revision?: string;
   readonly birth_date: string | null;
   readonly NID: string | null;
   readonly city: string | null;
@@ -86,10 +87,10 @@ export const createUserEditorSchema = (
     .object({
       first_name: required(100),
       last_name: required(100),
-      phone: required(30),
-      email: required(255).email(copy("users.validation.email")),
-      birth_date: z.iso.date(copy("users.validation.date")),
-      NID: required(10).length(10, copy("users.validation.nid")),
+      phone: creating ? required(30) : z.string(),
+      email: creating ? required(255).email(copy("users.validation.email")) : z.string(),
+      birth_date: creating ? z.iso.date(copy("users.validation.date")) : z.string(),
+      NID: creating ? required(10).length(10, copy("users.validation.nid")) : z.string(),
       role: z
         .string()
         .refine(
@@ -142,35 +143,38 @@ export const createUserEditorSchema = (
     });
 };
 
-export const userEditorPayload = (values: UserEditorValues, creating: boolean) => ({
+export const userEditorPayload = (values: UserEditorValues, revision?: string) => ({
   first_name: values.first_name,
   last_name: values.last_name,
-  phone: values.phone,
-  email: values.email,
-  birth_date: values.birth_date,
-  NID: values.NID,
   role: values.role,
   patient_status: values.role === "patient" ? values.patient_status : null,
-  city: values.city || null,
-  country: values.country || null,
-  zip_code: values.zip_code || null,
-  bio: values.bio || null,
   reason: values.reason || null,
-  ...(creating
-    ? { password: values.password, password_confirmation: values.password_confirmation }
-    : {}),
+  ...(revision
+    ? { expected_revision: revision }
+    : {
+        phone: values.phone,
+        email: values.email,
+        birth_date: values.birth_date,
+        NID: values.NID,
+        city: values.city || null,
+        country: values.country || null,
+        zip_code: values.zip_code || null,
+        bio: values.bio || null,
+        password: values.password,
+        password_confirmation: values.password_confirmation,
+      }),
 });
 
 export const createUserWriteGateway = (transport: TransportAdapter) => ({
   async save(
     values: UserEditorValues,
-    userId: number | null,
+    user: { readonly id: number; readonly revision: string } | null,
     signal?: AbortSignal,
   ): Promise<AdminUser> {
     const response = await transport.request<ApiEnvelope<{ readonly user: AdminUser }>>({
-      body: userEditorPayload(values, userId === null),
-      method: userId === null ? "POST" : "PUT",
-      path: userId === null ? "/api/admin/users" : `/api/admin/users/${userId}`,
+      body: userEditorPayload(values, user?.revision),
+      method: user ? "PUT" : "POST",
+      path: user ? `/api/admin/users/${user.id}` : "/api/admin/users",
       signal,
     });
     return response.data.data.user;

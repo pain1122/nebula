@@ -24,7 +24,7 @@ import {
   formatProductDate,
   formatProductNumber,
   formatProductTimestamp,
-  normalizeProductLocale,
+  bilingualSourceLocale, normalizeProductLocale,
 } from "../../modules/checkupino/preferences/localization";
 import HealthTaxonomy from "./HealthTaxonomy";
 
@@ -97,9 +97,7 @@ function HealthSummary({ profile }: { readonly profile: HealthProfile }) {
                       <ul className="mb-1">
                         {selected.codes.map((code) => (
                           <li key={code}>
-                            {profile.catalog.terms.find((term) => term.id === code)?.labels[
-                              locale
-                            ] ?? t("health.retiredTerm")}
+                            {profile.catalog.terms.find((term) => term.id === code)?.labels[bilingualSourceLocale(locale)] ?? t("health.retiredTerm")}
                           </li>
                         ))}
                       </ul>

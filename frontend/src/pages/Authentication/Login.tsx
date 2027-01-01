@@ -19,6 +19,7 @@ import {
 import withRouter from "../../Components/Common/withRouter";
 import { useProfile } from "../../Components/Hooks/UserHooks";
 import logoLight from "../../assets/images/logo-light.png";
+import { SiteLogo, SiteSlogan, useSiteBrand } from "../../modules/checkupino/settings/SiteAppearance";
 import {
   AdminAccessDeniedError,
   adminAuthAuthority,
@@ -39,6 +40,7 @@ interface LoginFieldErrors {
 
 const Login = (props: any) => {
   const { t } = useTranslation();
+  const { brand, text, copy } = useSiteBrand();
   const { authError, denial, userProfile } = useProfile();
   const [values, setValues] = useState<LoginValues>({ email: "", password: "", remember: false });
   const [fieldErrors, setFieldErrors] = useState<LoginFieldErrors>({});
@@ -48,11 +50,11 @@ const Login = (props: any) => {
 
   useEffect(() => {
     const previousTitle = document.title;
-    document.title = t("product.auth.pageTitle");
+    document.title = text(t("product.auth.pageTitle"));
     return () => {
       document.title = previousTitle;
     };
-  }, [t]);
+  }, [t, brand]);
 
   useEffect(() => {
     const from = props.router.location.state?.from;
@@ -117,10 +119,10 @@ const Login = (props: any) => {
               <div className="text-center mt-sm-5 mb-4 text-white-50">
                 <div>
                   <Link to="/" className="d-inline-block auth-logo">
-                    <img src={logoLight} alt={t("product.brand")} height="20" />
+                    <SiteLogo fallback={logoLight} height={54} dark />
                   </Link>
                 </div>
-                <p className="mt-3 fs-15 fw-medium">{t("product.auth.logoTagline")}</p>
+                <p className="mt-3 fs-15 fw-medium"><SiteSlogan /></p>
               </div>
             </Col>
           </Row>
@@ -131,7 +133,7 @@ const Login = (props: any) => {
                 <CardBody className="p-4">
                   <div className="text-center mt-2">
                     <h5 className="text-primary">{t("product.auth.title")}</h5>
-                    <p className="text-muted">{t("product.auth.intro")}</p>
+                    <p className="text-muted">{copy("login_intro") || text(t("product.auth.intro"))}</p>
                   </div>
                   {visibleError ? (
                     <Alert color="danger" transition={{ timeout: 150 }}>

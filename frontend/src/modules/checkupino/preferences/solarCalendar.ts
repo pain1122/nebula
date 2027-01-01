@@ -10,6 +10,7 @@ export type SolarMonth = Omit<SolarDate, "day">;
 
 const millisecondsPerDay = 86_400_000;
 const locales = {
+  ar: "ar-EG-u-ca-persian-nu-arab",
   en: "en-US-u-ca-persian-nu-latn",
   fa: "fa-IR-u-ca-persian-nu-arabext",
 };
@@ -81,10 +82,10 @@ export function parseSolarDateInput(value: string): string | null {
   return isoFromSolarDate({ year: Number(year), month: Number(month), day: Number(day) });
 }
 
-const digits = "۰۱۲۳۴۵۶۷۸۹";
+const digits = { fa: "۰۱۲۳۴۵۶۷۸۹", ar: "٠١٢٣٤٥٦٧٨٩" };
 export function solarDigits(value: string | number, locale: ProductLocale): string {
   const text = String(value);
-  return locale === "fa" ? text.replace(/\d/g, (digit) => digits[Number(digit)]) : text;
+  return locale !== "en" ? text.replace(/\d/g, (digit) => digits[locale][Number(digit)]) : text;
 }
 
 export function formatSolarDateInput(value: string, locale: ProductLocale): string {
@@ -114,7 +115,7 @@ function tehranSolarClock(locale: ProductLocale) {
   });
 }
 
-const solarClocks = { en: tehranSolarClock("en"), fa: tehranSolarClock("fa") };
+const solarClocks = { ar: tehranSolarClock("ar"), en: tehranSolarClock("en"), fa: tehranSolarClock("fa") };
 
 export function formatSolarTimestamp(value: string, locale: ProductLocale): string {
   return solarClocks[locale].format(new Date(value));
@@ -168,6 +169,7 @@ export function solarMonthNames(locale: ProductLocale): readonly string[] {
 }
 
 const solarDateLabels = {
+  ar: new Intl.DateTimeFormat(locales.ar, { dateStyle: "full", timeZone: "UTC" }),
   en: new Intl.DateTimeFormat(locales.en, { dateStyle: "full", timeZone: "UTC" }),
   fa: new Intl.DateTimeFormat(locales.fa, { dateStyle: "full", timeZone: "UTC" }),
 };
@@ -179,7 +181,7 @@ export function solarDateLabel(value: string, locale: ProductLocale): string {
 
 export function iranWeekdays(locale: ProductLocale): readonly string[] {
   const formatter = new Intl.DateTimeFormat(locales[locale], {
-    weekday: locale === "fa" ? "narrow" : "short",
+    weekday: locale !== "en" ? "narrow" : "short",
     timeZone: "UTC",
   });
   return Array.from({ length: 7 }, (_, index) =>

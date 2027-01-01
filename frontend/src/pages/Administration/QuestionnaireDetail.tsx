@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useHref, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Card, CardBody, Col, Container, Row } from "reactstrap";
 import BreadCrumb from "../../Components/Common/BreadCrumb";
 import { useShellAuth } from "../../Layouts/ShellAuthContext";
@@ -20,6 +20,8 @@ import ActionDialog, { type ActionTarget } from "./ActionDialog";
 import DetailBox from "./DetailBox";
 import IntakeQuestionnaireEditor from "./IntakeQuestionnaireEditor";
 import QuestionnaireRichTextEditor from "./QuestionnaireRichTextEditor";
+import { openPreviewTab } from "../../modules/checkupino/preview/previewTab";
+import type { QuestionnairePreviewPayload } from "../../modules/checkupino/preview/questionnairePreview";
 
 type EditorValues = ReturnType<typeof questionnairePayload>;
 const blank = (): EditorValues => ({
@@ -54,6 +56,9 @@ function Editor({
     row ? questionnairePayload(row) : blank(),
   );
   const [target, setTarget] = useState<ActionTarget | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const { userProfile } = useShellAuth();
+  const previewHref = useHref("/my/questionnaire");
   const [uncertain, setUncertain] = useState(false);
   const [invalidRichFields, setInvalidRichFields] = useState<Record<string, boolean>>({});
   const [recommendationKeys, setRecommendationKeys] = useState(() =>
@@ -110,6 +115,46 @@ function Editor({
     });
   return (
     <>
+      {previewFailed && (
+        <p className="alert alert-warning" role="alert">
+          {t("content.previewBlocked")}
+        </p>
+      )}
+      <div className="d-flex justify-content-end mb-3">
+        <button
+          type="button"
+          className="btn btn-soft-primary"
+          disabled={!!target || uncertain}
+          onClick={() => {
+            const payload: QuestionnairePreviewPayload = {
+              type: "scored",
+              definition: {
+                id: row?.id ?? 0,
+                version: row?.version ?? 1,
+                slug: values.slug,
+                title: values.title,
+                content_html: values.content_html,
+                questions: values.questions.map((question, index) => ({
+                  id: index + 1,
+                  text: question.text,
+                  sort_order: question.sort_order,
+                  choices: question.choices.map((choice, choiceIndex) => ({
+                    id: index * 50 + choiceIndex + 1,
+                    text: choice.text,
+                    sort_order: choice.sort_order,
+                  })),
+                })),
+              },
+            };
+            setPreviewFailed(
+              !openPreviewTab(previewHref, "questionnaire", payload, userProfile?.public_id),
+            );
+          }}
+        >
+          <i className="ri-eye-line me-1" aria-hidden="true" />
+          {t("content.patientView")}
+        </button>
+      </div>
       <form
         onSubmit={(event) => {
           event.preventDefault();

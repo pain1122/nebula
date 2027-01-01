@@ -21,6 +21,13 @@ final class HospitalAdministration
         return $fresh;
     }
 
+    public function directoryActor(User $user, bool $lock = false): User
+    {
+        abort_if(config('settings.hospital_site') === true, 403);
+
+        return $this->actor($user, $lock);
+    }
+
     public function revision(User $actor, ?MarketplaceHospital $hospital): string
     {
         $state = [$actor->id, $actor->roles->pluck('name')->sort()->values()->all(), $hospital?->getAttributes(),
@@ -37,7 +44,7 @@ final class HospitalAdministration
 
     public function save(Request $request, ?MarketplaceHospital $hospital): MarketplaceHospital
     {
-        $this->actor($request->user());
+        $this->directoryActor($request->user());
         abort_if(array_diff(array_keys($request->all()), [...self::FIELDS, 'reason', 'confirmed', 'expected_revision']), 422, 'Unsupported hospital fields.');
         $data = $request->validate([
             'expected_revision' => ['required', 'regex:/\A[a-f0-9]{64}\z/'], 'confirmed' => ['required', 'accepted'], 'reason' => ['nullable', 'string', 'max:1000'],
@@ -50,9 +57,13 @@ final class HospitalAdministration
         ]);
 
         return DB::transaction(function () use ($request, $hospital, $data): MarketplaceHospital {
-            $actor = $this->actor($request->user(), true);
+            $actor = $this->directoryActor($request->user(), true);
             $target = $hospital ? MarketplaceHospital::lockForUpdate()->findOrFail($hospital->id) : null;
             abort_if($target?->archived_at, 409, 'Archived hospital cannot be changed.');
+            if ($target) {
+                $linked=\App\Models\TenantInstance::where('marketplace_hospital_id',$target->id)->lockForUpdate()->get(['id']);
+                foreach ($linked as $tenant) abort_if(\App\Services\Provisioning\HospitalProvisioning::tenantPlanReserved($tenant->id),409,'Reserved hospital installation requires provisioning authorization.');
+            }
             abort_unless(hash_equals($this->revision($actor, $target), $data['expected_revision']), 409, 'Hospital directory changed; refresh.');
             validator($data, ['slug' => [Rule::unique('marketplace_hospitals', 'slug')->ignore($target?->id)]])->validate();
             $before = $target?->only(self::FIELDS);

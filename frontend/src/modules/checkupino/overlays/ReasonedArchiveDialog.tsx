@@ -23,6 +23,16 @@ interface ArchiveCopy {
 }
 
 const archiveCopy: Readonly<Record<ProductLocale, ArchiveCopy>> = {
+  ar: {
+    action: "أرشفة",
+    cancel: "إلغاء",
+    description: "يظل السجل محفوظًا في الأرشيف ويتوقف عن النشاط.",
+    pending: "جارٍ الأرشفة…",
+    reasonError: "أدخل سبب الأرشفة.",
+    reasonHelp: "قد يُحفظ هذا السبب في سجل التدقيق.",
+    reasonLabel: "سبب الأرشفة",
+    title: "أرشفة السجل",
+  },
   en: {
     action: "Archive",
     cancel: "Cancel",

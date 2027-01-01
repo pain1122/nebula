@@ -22,7 +22,7 @@ class ClamdScanner
             if (! is_resource($source)) {
                 throw new RuntimeException(self::ERROR);
             }
-            $maxBytes = FileUploadPolicy::scannerMaxBytes();
+            $maxBytes = $this->maxBytes();
             $timeout = config('medical.scanner.timeout_seconds', 45);
             if (! is_int($timeout) || $timeout < 1 || $timeout > 45) {
                 throw new RuntimeException(self::ERROR);
@@ -98,10 +98,20 @@ class ClamdScanner
         return [$matches[1], $matches[2], $updated->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM)];
     }
 
+    protected function maxBytes(): int
+    {
+        return FileUploadPolicy::scannerMaxBytes();
+    }
+
+    protected function socketPath(): mixed
+    {
+        return config('medical.scanner.socket', '/run/medical-scan/clamd.sock');
+    }
+
     /** @return resource */
     private function connect(float $deadline): mixed
     {
-        $path = config('medical.scanner.socket', '/run/medical-scan/clamd.sock');
+        $path = $this->socketPath();
         if (! is_string($path) || ! str_starts_with($path, '/') || str_contains($path, "\0")) {
             throw new RuntimeException(self::ERROR);
         }

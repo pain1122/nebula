@@ -10,3 +10,7 @@
 .article-contents-body :is(h2, h3, h4)[id] {
   scroll-margin-block-start: 5.5rem;
 }
+
+.article-contents summary {
+  cursor: pointer;
+}

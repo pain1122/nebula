@@ -1,3 +1,4 @@
+import type { ArticleLanguage } from "../content/audience";
 import { z } from "../forms";
 import { useClinicalRead } from "../profiles/useClinicalWrite";
 import { personalSuggestions } from "../recommendations/api";
@@ -95,9 +96,9 @@ const latestAssessmentAdvice = z.object({
   assessment: z.object({ guidance, suggestions: personalSuggestions.optional() }).nullable(),
 });
 
-export function useLatestAssessmentAdvice(enabled: boolean, articleLanguage?: "en" | "fa") {
+export function useLatestAssessmentAdvice(enabled: boolean, articleLanguage?: ArticleLanguage, labelLanguage?: ArticleLanguage) {
   const query = articleLanguage
-    ? `?include_articles=1&include_categories=1&language=${articleLanguage}&source_thumbnails=1`
+    ? `?include_articles=1&include_categories=1&language=${articleLanguage}&source_thumbnails=1` + (labelLanguage ? "&label_language=" + labelLanguage : "")
     : "";
   return useClinicalRead(
     "/api/my/health-intakes/latest/advice" + query,

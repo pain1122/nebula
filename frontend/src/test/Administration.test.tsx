@@ -22,15 +22,16 @@ import { parseServerTableQuery, serverTableBackendParameters } from "../modules/
 import MedicalRequests, { Questionnaires } from "../pages/Administration/Collections";
 import MedicalDetail from "../pages/Administration/MedicalDetail";
 import QuestionnaireDetail from "../pages/Administration/QuestionnaireDetail";
+import QuestionnaireWorkspace from "../pages/Questionnaire/QuestionnaireWorkspace";
 import ActionDialog from "../pages/Administration/ActionDialog";
 import SubmissionDetail from "../pages/Administration/SubmissionDetail";
 
 const { identity, execute } = vi.hoisted(() => ({
-  identity: { roles: ["admin"], editorValid: true },
+  identity: { roles: ["admin"], editorValid: true, public_id: "01m44ah0fxjqz5mbpbabe1qj45" },
   execute: vi.fn<(request: TransportRequest) => Promise<TransportResponse<unknown>>>(),
 }));
 vi.mock("../Layouts/ShellAuthContext", () => ({
-  useShellAuth: () => ({ capabilities: adminCapabilitiesFor(identity) }),
+  useShellAuth: () => ({ capabilities: adminCapabilitiesFor(identity), userProfile: identity }),
 }));
 vi.mock("../modules/checkupino/api/transport", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../modules/checkupino/api/transport")>()),
@@ -160,6 +161,45 @@ async function page(
       </I18nextProvider>
     </Provider>,
   );
+}
+// Simulate the browser's two WindowProxy objects without storing preview data in a URL.
+const emitPreviewMessage = (source: object, data: unknown) => {
+  const event = new MessageEvent("message", { origin: window.location.origin, data });
+  Object.defineProperty(event, "source", { value: source });
+  void act(() => window.dispatchEvent(event));
+};
+async function openQuestionnairePreview() {
+  const tab = { postMessage: vi.fn<(message: unknown, targetOrigin: string) => void>() };
+  const popup = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+  await userEvent.click(screen.getByRole("button", { name: en["content.patientView"] }));
+  expect(popup).toHaveBeenCalledTimes(1);
+  const href = new URL(String(popup.mock.calls[0][0]));
+  popup.mockRestore();
+  expect(href.pathname).toBe("/my/questionnaire");
+  expect(href.searchParams.size).toBe(1);
+  const nonce = href.searchParams.get("preview");
+  expect(nonce).toMatch(/^[0-9a-f-]{36}$/);
+  const ready = {
+    protocol: "checkupino.preview-tab.v1",
+    type: "ready",
+    kind: "questionnaire",
+    nonce,
+    owner: identity.public_id,
+  };
+  emitPreviewMessage(tab, ready);
+  expect(tab.postMessage).toHaveBeenCalledTimes(1);
+  const snapshot = tab.postMessage.mock.calls[0][0];
+  expect(snapshot).toMatchObject({ ...ready, type: "snapshot" });
+  emitPreviewMessage(tab, ready);
+  expect(tab.postMessage).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  const opener = { postMessage: vi.fn<(message: unknown, targetOrigin: string) => void>() };
+  Object.defineProperty(window, "opener", { value: opener, writable: true, configurable: true });
+  const received = await page(href.pathname + href.search, "en", <QuestionnaireWorkspace />);
+  expect(opener.postMessage).toHaveBeenCalledWith(ready, window.location.origin);
+  emitPreviewMessage(opener, snapshot);
+  expect(window.opener).toBeNull();
+  return received;
 }
 beforeEach(() => {
   identity.roles = ["admin"];
@@ -308,6 +348,126 @@ describe("administration controls", () => {
     expect(screen.queryByDisplayValue("<p>First advice</p>")).toBeNull();
     expect(execute.mock.calls.every(([request]) => request.method === "GET")).toBe(true);
   });
+  it.each(["/questionnaires/0", "/questionnaires/3"])(
+    "previews unsaved scored questionnaire at %s without clinical reads or writes",
+    async (route) => {
+      await page(route);
+      const title = await screen.findByRole("textbox", {
+        name: en["adminManage.title"],
+      });
+      await userEvent.clear(title);
+      await userEvent.type(title, "Unsaved preview title");
+      const question = screen.getByRole("textbox", { name: en["adminManage.questionText"] });
+      await userEvent.clear(question);
+      await userEvent.type(question, "Unsaved preview question");
+      const choice = screen.getByLabelText(en["adminManage.choice"] + " 1", { exact: true });
+      await userEvent.clear(choice);
+      await userEvent.type(choice, "Unsaved preview choice");
+      const content = screen.getByRole("textbox", { name: en["adminManage.content_html"] });
+      await userEvent.clear(content);
+      await userEvent.type(content, "<p>Unsaved introduction</p><script>never execute</script>");
+      const before = execute.mock.calls.length;
+      const preview = await openQuestionnairePreview();
+      const dialog = preview.container;
+      expect(within(dialog).getByRole("heading", { name: "Unsaved preview title" })).toBeVisible();
+      expect(within(dialog).getByText("Unsaved introduction")).toBeVisible();
+      expect(within(dialog).queryByText("never execute")).toBeNull();
+      expect(within(dialog).getByText("Unsaved preview question")).toBeVisible();
+      const answer = within(dialog).getByRole("radio", { name: "Unsaved preview choice" });
+      await userEvent.click(answer);
+      expect(answer).toBeChecked();
+      expect(
+        within(dialog).getByRole("button", { name: en["questionnaire.submit"] }),
+      ).toBeDisabled();
+      expect(within(dialog).getByRole("textbox", { name: en["questionnaire.name"] })).toHaveValue(
+        "",
+      );
+      expect(execute.mock.calls).toHaveLength(before);
+      preview.unmount();
+      expect(title).toHaveValue("Unsaved preview title");
+      const reopened = await openQuestionnairePreview();
+      expect(
+        within(reopened.container).getByRole("radio", { name: "Unsaved preview choice" }),
+      ).not.toBeChecked();
+      reopened.unmount();
+      expect(execute.mock.calls).toHaveLength(before);
+    },
+  );
+  it.each(["/questionnaires/0?type=intake", "/questionnaires/3"])(
+    "previews the actual conditional intake flow at %s with no submission",
+    async (route) => {
+      const intakeDefinition = {
+        version: 1,
+        sections: [
+          {
+            key: "first",
+            label: { en: "First preview step", fa: "First preview step" },
+            questions: [
+              {
+                key: "trigger",
+                type: "single",
+                required: true,
+                label: { en: "Show more", fa: "Show more" },
+                choices: [{ key: "yes", label: { en: "Yes", fa: "Yes" } }],
+              },
+            ],
+          },
+          {
+            key: "second",
+            when: { question: "trigger", choices: ["yes"] },
+            label: { en: "Conditional preview step", fa: "Conditional preview step" },
+            questions: [
+              {
+                key: "detail",
+                type: "text",
+                required: false,
+                label: { en: "Local preview answer", fa: "Local preview answer" },
+              },
+            ],
+          },
+        ],
+      };
+      execute.mockImplementation(async (request) =>
+        response({
+          data: request.path.endsWith("intake-template")
+            ? {
+                title: "Template intake",
+                slug: "template-intake",
+                intake_definition: intakeDefinition,
+              }
+            : { ...definition, type: "intake", intake_definition: intakeDefinition },
+        }),
+      );
+      await page(route);
+      const title = await screen.findByRole("textbox", {
+        name: en["adminManage.title"],
+      });
+      await userEvent.clear(title);
+      await userEvent.type(title, "Unsaved intake name");
+      const before = execute.mock.calls.length;
+      const preview = await openQuestionnairePreview();
+      const dialog = within(preview.container);
+      expect(dialog.getByRole("heading", { name: "Unsaved intake name" })).toBeVisible();
+      expect(dialog.getByRole("heading", { name: "First preview step" })).toBeVisible();
+      expect(dialog.queryByText("Conditional preview step")).toBeNull();
+      await userEvent.click(dialog.getByRole("checkbox", { name: en["intake.consent"] }));
+      await userEvent.click(dialog.getByRole("radio", { name: "Yes" }));
+      await userEvent.click(dialog.getByRole("button", { name: en["booking.next"] }));
+      expect(dialog.getByRole("heading", { name: "Conditional preview step" })).toBeVisible();
+      await userEvent.type(
+        dialog.getByRole("textbox", { name: "Local preview answer" }),
+        "preview only",
+      );
+      expect(dialog.getByRole("button", { name: en["intake.submit"] })).toBeDisabled();
+      expect(execute.mock.calls).toHaveLength(before);
+      preview.unmount();
+      expect(title).toHaveValue("Unsaved intake name");
+      const reopened = await openQuestionnairePreview();
+      expect(within(reopened.container).getByRole("radio", { name: "Yes" })).not.toBeChecked();
+      reopened.unmount();
+      expect(execute.mock.calls).toHaveLength(before);
+    },
+  );
   it("keeps the save action closed when a rich-text field cannot validate", async () => {
     identity.editorValid = false;
     await page("/questionnaires/3");

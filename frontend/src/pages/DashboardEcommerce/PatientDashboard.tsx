@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useArticleAudience } from "../../modules/checkupino/patientArticles/audienceView";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { Card, CardBody, CardHeader, Col, Container, Row } from "reactstrap";
 import HealthAdvice from "../../Components/Common/HealthAdvice";
+import { SiteNotice } from "../../modules/checkupino/settings/SiteAppearance";
 import { useShellAuth } from "../../Layouts/ShellAuthContext";
 import { usePanelProfileQuery } from "../../modules/checkupino/profiles/api";
 import { ErrorState, LoadingState } from "../../modules/checkupino/feedback";
@@ -22,6 +24,9 @@ function PatientHome() {
   const { userProfile } = useShellAuth();
   const { t, i18n } = useTranslation();
   const locale = normalizeProductLocale(i18n.resolvedLanguage);
+  useEffect(() => {
+    document.title = t("clinicalHome.patient");
+  }, [t]);
   const [editing, setEditing] = useState(false);
   const query = usePanelProfileQuery(null, { refetchOnMountOrArgChange: true });
   const profile =
@@ -32,12 +37,14 @@ function PatientHome() {
     query.currentData.mode === "self"
       ? query.currentData
       : undefined;
-  const advice = useLatestAssessmentAdvice(!!profile, locale);
+  const { language, labelQuery } = useArticleAudience();
+  const advice = useLatestAssessmentAdvice(!!profile, language, labelQuery.label_language);
   const access = useIntakePanelAccess(!!profile);
   const pendingIntake = access.data?.state === "required" ? access.data.intake_id : null;
   return (
     <div className="page-content">
       <Container fluid>
+        <SiteNotice />
         <Card className="bg-primary-subtle overflow-hidden">
           <CardBody className="p-4 d-flex gap-3 align-items-center flex-wrap">
             <span className="avatar-lg flex-shrink-0">

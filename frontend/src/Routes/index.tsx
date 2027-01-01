@@ -40,7 +40,7 @@ const Index = () => {
                         <Route
                             path={route.path}
                             element={
-                                <AuthProtected allowedRoles={route.allowedRoles}>
+                                <AuthProtected allowedRoles={route.allowedRoles} centralSiteOnly={route.centralSiteOnly} smsTemplateOwnerOnly={route.smsTemplateOwnerOnly}>
                                     <VerticalLayout>
                                         <React.Suspense fallback={routeFallback}>
                                             {route.component}

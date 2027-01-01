@@ -27,6 +27,7 @@ import {
   Plugin,
   ButtonView,
 } from "ckeditor5";
+import arabic from "ckeditor5/translations/ar.js";
 import persian from "ckeditor5/translations/fa.js";
 
 import "ckeditor5/ckeditor5.css";
@@ -119,8 +120,8 @@ const ToolboxClassicEditor = (props: ToolboxClassicEditorProps) => (
 export default ToolboxClassicEditor;
 
 export const questionnaireEditorConfig = (
-  locale: "en" | "fa",
-  contentLocale: "en" | "fa" = locale,
+  locale: "en" | "fa" | "ar",
+  contentLocale: "en" | "fa" | "ar" = locale,
 ) =>
   ({
     licenseKey: "GPL",
@@ -163,14 +164,14 @@ export const questionnaireEditorConfig = (
       ],
     },
     language: { ui: locale, content: contentLocale },
-    translations: locale === "fa" ? [persianTranslations] : undefined,
+    translations: locale === "fa" ? [persianTranslations] : locale === "ar" ? [arabic] : undefined,
     link: { defaultProtocol: "https://", allowedProtocols: ["http", "https", "mailto", "tel"] },
   }) satisfies EditorConfig;
 
 type QuestionnaireClassicEditorProps = Pick<
   ComponentProps<typeof CKEditor>,
   "data" | "onChange" | "onReady" | "onError" | "disabled"
-> & { readonly locale: "en" | "fa"; readonly contentLocale?: "en" | "fa" };
+> & { readonly locale: "en" | "fa" | "ar"; readonly contentLocale?: "en" | "fa" | "ar" };
 export function QuestionnaireClassicEditor({
   locale,
   contentLocale: selectedLocale,
@@ -207,7 +208,7 @@ export function ArticleClassicEditor({
         this.editor.ui.componentFactory.add("articleFileManager", (uiLocale) => {
           const button = new ButtonView(uiLocale);
           button.set({
-            label: locale === "fa" ? "مدیریت فایل" : "File Manager",
+            label: locale === "fa" ? "مدیریت فایل" : locale === "ar" ? "إدارة الملفات" : "File Manager",
             withText: true,
             tooltip: true,
           });

@@ -25,16 +25,56 @@ final class PatientAccessLinks
             throw new DomainException('Patient access is disabled.');
         }
         $patient = $this->eligiblePatient($publicId);
-        if ($patient === null || $this->patientName($patient) === '' || $this->phones->normalize($patient->phone) === '') {
+        if ($patient === null || ! $this->canIssue($patient)) {
             throw new DomainException('An active patient with a full name and phone number is required.');
         }
 
-        $token = bin2hex(random_bytes(32));
-        if (! Storage::disk('local')->put($this->path(hash('sha256', $token)), $patient->public_id, 'private')) {
+        $token = $this->token($patient);
+        $disk = Storage::disk('local');
+        $path = $this->path(hash('sha256', $token));
+        $registered = $disk->get($path);
+        if ($registered !== $patient->public_id && ($registered !== null || ! $disk->put($path, $patient->public_id, 'private'))) {
             throw new DomainException('The patient access link could not be stored.');
         }
 
-        return ['url' => rtrim((string) config('auth.patient_access.panel_origin'), '/').'/panel/patient-access#'.$token];
+        return ['url' => $this->url($token)];
+    }
+
+    public function canIssue(User $patient): bool
+    {
+        return config('auth.patient_access.enabled') === true
+            && $patient->permitsAuthentication()
+            && $patient->getRoleNames()->all() === [UserRole::Patient->value]
+            && $this->patientName($patient) !== ''
+            && $this->phones->normalize($patient->phone) !== '';
+    }
+
+    public function existingUrl(User $patient): ?string
+    {
+        if (! $this->canIssue($patient)) {
+            return null;
+        }
+
+        $token = $this->token($patient);
+
+        return Storage::disk('local')->get($this->path(hash('sha256', $token))) === $patient->public_id
+            ? $this->url($token)
+            : null;
+    }
+
+    private function token(User $patient): string
+    {
+        $key = (string) config('app.key');
+        if ($key === '') {
+            throw new DomainException('The application key is required to issue a patient access link.');
+        }
+
+        return hash_hmac('sha256', 'checkupino:patient-access:v1:'.$patient->public_id, $key);
+    }
+
+    private function url(string $token): string
+    {
+        return rtrim((string) config('auth.patient_access.panel_origin'), '/').'/panel/patient-access#'.$token;
     }
 
     public function redeem(string $token, string $fullName, string $phone): ?User
@@ -65,6 +105,13 @@ final class PatientAccessLinks
         return $patient;
     }
 
+    public function matchesIdentity(User $patient, string $fullName, string $phone): bool
+    {
+        $name = $this->patientName($patient);
+        $number = $this->phones->normalize($patient->phone);
+        return $name !== '' && $number !== '' && hash_equals($name, $this->name($fullName))
+            && hash_equals($number, $this->phones->normalize($phone));
+    }
     private function eligiblePatient(string $publicId): ?User
     {
         $patient = User::query()->with('roles')->where('public_id', $publicId)->first();

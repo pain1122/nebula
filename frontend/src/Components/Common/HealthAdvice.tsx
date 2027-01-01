@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
-import { normalizeProductLocale } from "../../modules/checkupino/preferences/localization";
+import { bilingualSourceLocale, normalizeProductLocale } from "../../modules/checkupino/preferences/localization";
 import type { HealthAdviceNote } from "../../modules/checkupino/questionnaire/intake";
 
 export default function HealthAdvice({
@@ -12,11 +12,11 @@ export default function HealthAdvice({
 }) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
-  const locale = normalizeProductLocale(i18n.resolvedLanguage);
+  const locale = bilingualSourceLocale(normalizeProductLocale(i18n.resolvedLanguage));
   if (!guidance?.length) return null;
 
   const notes = guidance.map(({ question_key, choice_key, message }) => (
-    <li key={`${question_key}:${choice_key}`} className="mb-1">
+    <li lang={locale} dir={locale === "en" ? "ltr" : "rtl"} key={`${question_key}:${choice_key}`} className="mb-1">
       {message[locale]}
     </li>
   ));

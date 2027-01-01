@@ -26,7 +26,7 @@ const opposite = (direction: string | undefined) =>
 export default function DirectionalDropdownMenu(props: DropdownMenuProps) {
   const { i18n } = useTranslation();
   const current = useContext(context);
-  const mirror = i18n.resolvedLanguage === "fa" && !current.inNavbar;
+  const mirror = i18n.dir() === "rtl" && !current.inNavbar;
   const end = Boolean(props.end ?? props.right ?? false);
   return (
     <context.Provider

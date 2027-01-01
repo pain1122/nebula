@@ -1,0 +1,226 @@
+.flipbook-shell {
+  position: relative;
+  background: #7e7e7e;
+  color: #777;
+  overflow: hidden;
+}
+.flipbook-view {
+  position: relative;
+}
+.flipbook-stage {
+  max-height: max(300px, calc(100dvh - 115px));
+  padding: 0.75rem 1.15rem 0;
+  overflow: auto;
+  scroll-behavior: auto;
+}
+.flipbook-side {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 48px;
+  z-index: 2;
+  color: white;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 1px 2px #000b);
+}
+.flipbook-side svg {
+  width: 32px;
+  height: 32px;
+  stroke-width: 2.5;
+  transform: none;
+}
+.flipbook-side[data-control="side-prev"] {
+  inset-inline-start: 0.1rem;
+}
+.flipbook-side[data-control="side-next"] {
+  inset-inline-end: 0.1rem;
+}
+.flipbook-side:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+.flipbook-side:not(:disabled):hover {
+  filter: drop-shadow(0 1px 3px #000);
+}
+.flipbook-dock-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 0.25rem 0.5rem 0.55rem;
+  position: relative;
+  z-index: 3;
+}
+.flipbook-dock {
+  display: inline-flex;
+  align-items: stretch;
+  position: relative;
+  background: #fff;
+  border-radius: 4px;
+  box-shadow: 0 2px 6px #0004;
+  color: #777;
+  height: 42px;
+  max-width: 100%;
+}
+.flipbook-page-form {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 58px;
+  background: #f7f7f7;
+  border-radius: 4px 0 0 4px;
+  padding: 0 5px;
+  font-size: 12px;
+  gap: 0;
+  font-variant-numeric: tabular-nums;
+}
+.flipbook-page-input {
+  width: 3ch;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  text-align: right;
+  font: inherit;
+  appearance: textfield;
+  border-radius: 2px;
+}
+.flipbook-page-input::-webkit-inner-spin-button,
+.flipbook-page-input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.flipbook-page-total {
+  white-space: nowrap;
+  padding-inline-end: 2px;
+}
+.flipbook-icon {
+  width: 40px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: #777;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.flipbook-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.flipbook-icon:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.flipbook-icon:not(:disabled):hover,
+.flipbook-menu-action:not(:disabled):hover {
+  background: #f2f2f2;
+  color: #333;
+}
+.flipbook-icon:focus-visible,
+.flipbook-side:focus-visible,
+.flipbook-page-input:focus-visible,
+.flipbook-menu-action:focus-visible {
+  outline: 2px solid #008b79;
+  outline-offset: -2px;
+}
+.flipbook-menu-wrap {
+  position: relative;
+}
+.flipbook-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  min-width: 172px;
+  width: max-content;
+  max-width: calc(100vw - 20px);
+  background: white;
+  color: #555;
+  border-radius: 4px;
+  box-shadow: 0 3px 12px #0004;
+  padding: 4px;
+}
+.flipbook-menu-action {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  border: 0;
+  padding: 8px 10px;
+  background: transparent;
+  text-align: start;
+  color: inherit;
+  border-radius: 3px;
+  font-size: 13px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.flipbook-menu-action:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.flipbook-share-status {
+  display: block;
+  max-width: 220px;
+  padding: 6px 10px;
+  margin: 0;
+  color: #666;
+  font-size: 12px;
+}
+.flipbook-loading {
+  min-height: 16rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  color: white;
+}
+.flipbook-shell:fullscreen,
+.flipbook-shell.flipbook-is-expanded {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: auto;
+}
+.flipbook-shell.flipbook-is-expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+}
+.flipbook-shell:fullscreen .flipbook-view {
+  min-height: 0;
+}
+.flipbook-shell:fullscreen .flipbook-stage,
+.flipbook-shell.flipbook-is-expanded .flipbook-stage {
+  max-height: calc(100dvh - 75px);
+}
+@media (max-width: 600px) {
+  .flipbook-stage {
+    padding: 0.7rem 0.4rem 0;
+  }
+  .flipbook-side {
+    width: 36px;
+  }
+  .flipbook-side svg {
+    width: 27px;
+    height: 27px;
+  }
+  .flipbook-dock-wrap {
+    padding: 0.3rem 0.25rem 0.55rem;
+  }
+  .flipbook-icon {
+    width: 38px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flipbook-shell * {
+    scroll-behavior: auto;
+    transition: none !important;
+  }
+}

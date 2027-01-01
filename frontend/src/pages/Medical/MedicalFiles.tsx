@@ -331,7 +331,7 @@ const MedicalReservation = ({
                 {rules?.state === "available" ? (
                   <ul
                     className="list-unstyled d-flex flex-column gap-2 text-start"
-                    dir={locale === "fa" ? "rtl" : "ltr"}
+                    dir={locale === "en" ? "ltr" : "rtl"}
                   >
                     {rules.allowed_mime_types.map((mime) => (
                       <li key={mime} className="border rounded p-2">

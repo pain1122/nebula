@@ -1,9 +1,12 @@
+import LanguageDropdown from "../../Components/Common/LanguageDropdown";
 import React from "react";
 import { useTranslation } from "react-i18next";
+import { useSiteBrand } from "../../modules/checkupino/settings/SiteAppearance";
 import withRouter from "../../Components/Common/withRouter";
 
 const ParticlesAuth = ({ children }: any) => {
   const { t } = useTranslation();
+  const { text, slogan, copy } = useSiteBrand();
 
   return (
     <React.Fragment>
@@ -23,7 +26,9 @@ const ParticlesAuth = ({ children }: any) => {
           </div>
         </div>
 
-        {/* pass the children */}
+        <div className="position-absolute top-0 end-0 m-2 z-3">
+          <LanguageDropdown guest />
+        </div>
         {children}
 
         <footer className="footer">
@@ -32,9 +37,9 @@ const ParticlesAuth = ({ children }: any) => {
               <div className="col-lg-12">
                 <div className="text-center">
                   <p className="mb-0 text-muted">
-                    {t("product.auth.footerBeforeHeart", { year: new Date().getFullYear() })}{" "}
+                    {text(t("product.auth.footerBeforeHeart", { year: new Date().getFullYear() }))}{" "}
                     <i className="mdi mdi-heart text-danger"></i>{" "}
-                    {t("product.auth.footerAfterHeart")}
+                    {copy("footer") || slogan || text(t("product.auth.footerAfterHeart"))}
                   </p>
                 </div>
               </div>

@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { HealthProfile, HealthSelection } from "../../modules/checkupino/profiles/health";
-import { normalizeProductLocale } from "../../modules/checkupino/preferences/localization";
+import { bilingualSourceLocale, normalizeProductLocale } from "../../modules/checkupino/preferences/localization";
 
 /** Selected stable IDs remain visible while searching; labels never become submitted values. */
 export default function HealthTaxonomy({
@@ -84,7 +84,7 @@ export default function HealthTaxonomy({
                         })
                       }
                     />
-                    <span className="form-check-label">{term.labels[locale]}</span>
+                    <span className="form-check-label">{term.labels[bilingualSourceLocale(locale)]}</span>
                   </label>
                 </div>
               ))}

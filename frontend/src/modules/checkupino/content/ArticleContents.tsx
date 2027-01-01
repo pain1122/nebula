@@ -1,5 +1,8 @@
+import { normalizeProductLocale } from "../preferences/localization";
 import { useTranslation } from "react-i18next";
 import type { ArticleHeading } from "./articleHeadings";
+import { articleDirection, type ArticleLanguage } from "./audience";
+import { articleAudienceViewEnabled } from "../patientArticles/audienceView";
 import "./ArticleContents.css";
 
 export function ArticleContents({
@@ -7,26 +10,33 @@ export function ArticleContents({
   language,
 }: {
   readonly headings: readonly ArticleHeading[];
-  readonly language: "en" | "fa";
+  readonly language: ArticleLanguage;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   if (!headings.length) return null;
-  const label = t("patientArticles.contents", { lng: language });
+  const labelLanguage = articleAudienceViewEnabled()
+    ? normalizeProductLocale(i18n.resolvedLanguage)
+    : language;
+  const label = t("patientArticles.contents", { lng: labelLanguage });
   return (
     <nav
       className="article-contents border rounded p-3 mb-4"
       lang={language}
-      dir={language === "fa" ? "rtl" : "ltr"}
+      dir={articleDirection(language)}
       aria-label={label}
     >
-      <p className="fw-semibold mb-2">{label}</p>
-      <ul className="list-unstyled mb-0">
-        {headings.map(({ id, title, level }) => (
-          <li key={id} data-level={level}>
-            <a href={"#" + id}>{title}</a>
-          </li>
-        ))}
-      </ul>
+      <details>
+        <summary className="fw-semibold" lang={labelLanguage} dir={articleDirection(labelLanguage)}>
+          {label}
+        </summary>
+        <ul className="list-unstyled mt-2 mb-0">
+          {headings.map(({ id, title, level }) => (
+            <li key={id} data-level={level}>
+              <a href={"#" + id}>{title}</a>
+            </li>
+          ))}
+        </ul>
+      </details>
     </nav>
   );
 }

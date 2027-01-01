@@ -8,6 +8,15 @@ final class MedicalContentPolicy
 {
     private function __construct(public readonly array $rules, public readonly string $revision) {}
 
+    public function revisionForPurpose(string $purpose): string
+    {
+        return match($purpose) {
+            'medical' => $this->revision,
+            'editorial_pdf' => hash('sha256',$this->revision.'|'.EditorialPdfStructurePolicy::REVISION),
+            default => throw new DomainException('Medical content policy is unavailable.'),
+        };
+    }
+
     public static function current(): self
     {
         return self::fromRules(config('medical_content'));

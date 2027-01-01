@@ -151,18 +151,43 @@ final class ArticleEditorial
             return [];
         }
         if ($action === 'copy_version') {
+            if (config('article_content.audience_enabled') === true && !app(ArticleAudienceIndex::class)->presenceEnabled() && ($source['schema_version'] ?? 0) < 4) {
+                return ['audience_selection_required'];
+            }
+            if (($source['schema_version'] ?? 0) >= 4 || ($current['working']['schema_version'] ?? 0) >= 4) {
+                if (config('article_content.audience_enabled') !== true) {
+                    return ['audience_delivery_pending'];
+                }
+                if (!app(ArticleAudienceIndex::class)->presenceEnabled() && ($source['schema_version'] ?? 0) < 4) {
+                    return ['audience_selection_required'];
+                }
+            }
+
             return $source === null || $source['version'] >= $current['working']['version'] ? ['source_not_older']
                 : ($source['content_hash'] === $current['working']['content_hash'] ? ['no_content_change'] : []);
         }
+        if (config('article_content.audience_enabled') === true) {
+            if (!app(ArticleAudienceIndex::class)->presenceEnabled() && ($current['working']['schema_version'] ?? 0) < 4) {
+                // Existing published history remains readable; new publication requires explicit audience selection.
+                return ['audience_selection_required'];
+            }
+            $index = app(ArticleAudienceIndex::class);
+            $index->requirePublishedReady();
+            $versionRow = DB::table('article_versions')->where('article_id', $row->id)->where('version', $current['working']['version'])->first();
+            $this->snapshots->require($versionRow !== null);
+            $index->verify($versionRow);
+        } elseif (($current['working']['schema_version'] ?? 0) >= 4) {
+            return ['audience_delivery_pending'];
+        }
         $required = ['submit' => 'draft', 'review' => 'in_review', 'publish' => 'reviewed'][$action];
         $blockers = $row->working_state === $required ? [] : ['wrong_state'];
-        if ($action === 'publish' && ArticleImport::publicationHeld((int) $row->id)) {
+        if ($action === 'publish' && ArticleImport::publicationHeld((int) $row->id, $current)) {
             $blockers[] = ArticleImport::PUBLICATION_BLOCKER;
         }
         if ($action === 'publish' && $row->published_version !== null && (int) $row->published_version === $current['working']['version']) {
             $blockers[] = 'already_published';
         }
-        if ($current['working']['publishable_languages'] === []) {
+        if (app(ArticleAudienceIndex::class)->languages($current['working']) === []) {
             $blockers[] = 'incomplete_translation';
         }
         // Resolve current identity/ancestry under the same catalog lock, without rewriting historical labels.
@@ -209,12 +234,18 @@ final class ArticleEditorial
             'version' => $number, 'schema_version' => $row->schema_version, 'translations' => $row->translations,
             'health_catalog_version' => $row->health_catalog_version, 'health_references' => $row->health_references,
             'source_links' => $row->source_links, 'content_hash' => $row->content_hash, 'actor_user_id' => $actor->id, 'recorded_at' => now()]
-            + ((int) $row->schema_version === 3 ? ['presentation' => $row->presentation] : []));
+            + (($row->presentation ?? null) !== null ? ['presentation' => $row->presentation] : [])
+            + ((int) $row->schema_version === 4 ? ['audience_language' => $row->audience_language] : []));
         foreach (DB::table('article_version_terms')->where('article_version_id', $row->id)->orderBy('term_id')->get() as $link) {
             DB::table('article_version_terms')->insert(['article_version_id' => $id, 'term_id' => $link->term_id, 'term_version_id' => $link->term_version_id]);
         }
-        if ((int) $row->schema_version === 3) {
-            app(ArticleMediaReferences::class)->store((int) $article->id, $number, $source['presentation']);
+        if (isset($source['presentation'])) {
+            app(ArticleMediaReferences::class)->store((int) $article->id, $number, $source['presentation'],
+                (int) $row->schema_version >= 4 ? ArticleAudience::LANGUAGES : ArticleAudience::LEGACY_LANGUAGES);
+        }
+        $index = app(ArticleAudienceIndex::class);
+        if ($index->available()) {
+            $index->record(DB::table('article_versions')->find($id));
         }
     }
 

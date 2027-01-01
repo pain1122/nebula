@@ -7,6 +7,10 @@ const languages = {
         label: "English",
         badge: "En",
     },
+    ar: {
+        label: "العربية",
+        badge: "Ar",
+    },
 } as const;
 
 export default languages;

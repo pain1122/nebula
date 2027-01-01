@@ -4,6 +4,7 @@ namespace App\Services\Content;
 
 use App\Services\Health\HealthCatalog;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Database\Connection;
 use Illuminate\Validation\ValidationException;
 use UnexpectedValueException;
 
@@ -27,7 +28,7 @@ final class ArticleSnapshots
         return strtolower($id);
     }
 
-    public function term(object $term, object $version): array
+    public function term(object $term, object $version, ?Connection $sharedCatalog = null): array
     {
         $schema = (int) $version->schema_version;
         $this->require((int) $version->term_id === (int) $term->id && in_array($schema, [1, 2], true)
@@ -35,7 +36,7 @@ final class ArticleSnapshots
             && preg_match('/\A[a-z0-9][a-z0-9-]{1,158}[a-z0-9]\z/', $term->slug) === 1);
         $parent = null;
         if ($version->parent_id !== null) {
-            $row = DB::table('article_terms')->where('id', $version->parent_id)->first();
+            $row = ($sharedCatalog ?? DB::connection())->table('article_terms')->where('id', $version->parent_id)->first();
             $this->require($term->kind === 'category' && $row !== null && $row->kind === 'category' && (int) $row->id !== (int) $term->id);
             $parent = $this->publicId($row->public_id);
         }
@@ -72,17 +73,24 @@ final class ArticleSnapshots
         return $prepared + ['description_format' => 'html'];
     }
 
-    public function version(object $row): array
+    public function version(object $row, ?Connection $sharedCatalog = null): array
     {
-        $this->require(in_array((int) $row->schema_version, [1, 2, 3], true) && (int) $row->version > 0 && $row->health_catalog_version === HealthCatalog::VERSION);
+        $catalog = $sharedCatalog ?? DB::connection();
+        $schema = (int) $row->schema_version;
+        $this->require(in_array($schema, [1, 2, 3, 4, 5], true) && (int) $row->version > 0 && $row->health_catalog_version === HealthCatalog::VERSION);
+        $audience = $row->audience_language ?? null;
+        $this->require($schema === 4 ? in_array($audience, ArticleAudience::LANGUAGES, true) : $audience === null);
+        $hasPresentation = ($row->presentation ?? null) !== null;
+        $this->require($schema === 3 ? $hasPresentation : ($schema >= 4 || ! $hasPresentation));
         $raw = ['schema_version' => (int) $row->schema_version, 'translations' => $this->decode($row->translations, ArticleBodyPolicy::MAX_JSON_BYTES),
             'health_catalog_version' => $row->health_catalog_version, 'health_references' => $this->decode($row->health_references),
             'source_links' => $this->decode($row->source_links)];
-        if ((int) $row->schema_version === 3) {
-            $this->require(is_string($row->presentation ?? null));
+        if ($hasPresentation) {
+            $this->require(is_string($row->presentation));
             $raw['presentation'] = $this->decode($row->presentation);
-        } else {
-            $this->require(($row->presentation ?? null) === null);
+        }
+        if ($schema === 4) {
+            $raw['audience_language'] = $audience;
         }
         $this->require(array_is_list($raw['health_references']) && count($raw['health_references']) <= 30);
         $ids = [];
@@ -92,22 +100,25 @@ final class ArticleSnapshots
         }
         try {
             $input = ['translations' => $raw['translations'], 'health_references' => $ids, 'source_links' => $raw['source_links']];
-            if ((int) $row->schema_version === 3) {
+            if ($hasPresentation) {
                 $input['presentation'] = $raw['presentation'];
             }
-            $prepared = $this->content->prepare($input, (int) $row->schema_version, true, true);
+            if ($schema === 4) {
+                $input['audience_language'] = $audience;
+            }
+            $prepared = $this->content->prepare($input, $schema, true, true);
         } catch (ValidationException) {
             throw new UnexpectedValueException('Stored article content is unavailable.');
         }
         $snapshots = [];
         $current = [];
-        $links = DB::table('article_version_terms')->where('article_version_id', $row->id)->orderBy('term_id')->limit(31)->get();
+        $links = $catalog->table('article_version_terms')->where('article_version_id', $row->id)->orderBy('term_id')->limit(31)->get();
         $this->require($links->count() <= 30);
         foreach ($links as $link) {
-            $term = DB::table('article_terms')->where('id', $link->term_id)->first();
-            $version = DB::table('article_term_versions')->where('id', $link->term_version_id)->where('term_id', $link->term_id)->first();
+            $term = $catalog->table('article_terms')->where('id', $link->term_id)->first();
+            $version = $catalog->table('article_term_versions')->where('id', $link->term_version_id)->where('term_id', $link->term_id)->first();
             $this->require($term !== null && $version !== null);
-            $snapshot = $this->term($term, $version);
+            $snapshot = $this->term($term, $version, $sharedCatalog);
             $snapshots[] = $snapshot;
             $current[$snapshot['id']] = (bool) $term->is_active;
         }
@@ -115,17 +126,18 @@ final class ArticleSnapshots
         $this->require(is_string($row->content_hash) && preg_match('/\A[a-f0-9]{64}\z/', $row->content_hash) === 1
             && hash_equals($row->content_hash, $this->content->hash($raw, $snapshots))
             && hash_equals($row->content_hash, $this->content->hash($prepared, $snapshots)));
-        if ((int) $row->schema_version === 3) {
-            app(ArticleMediaReferences::class)->assertStored($row, $prepared['presentation']);
+        if ($hasPresentation) {
+            app(ArticleMediaReferences::class)->assertStored($row, $prepared['presentation'], $schema >= 4 ? ArticleAudience::LANGUAGES : ArticleAudience::LEGACY_LANGUAGES, $sharedCatalog);
         }
 
         return ['id' => $this->publicId($row->public_id), 'version' => (int) $row->version, 'schema_version' => (int) $row->schema_version,
             'translations' => (object) $prepared['translations'], 'health_catalog_version' => $prepared['health_catalog_version'],
             'health_references' => $prepared['health_references'], 'source_links' => $prepared['source_links'],
-            'taxonomy' => array_map(fn ($term) => $this->termResource($term) + ['currently_active' => $current[$term['id']]], $snapshots),
-            'content_hash' => $row->content_hash, 'publishable_languages' => $this->content->publishableLanguages($prepared),
-            'actor' => $this->actor((int) $row->actor_user_id), 'recorded_at' => $row->recorded_at]
-            + ((int) $row->schema_version === 3 ? ['presentation' => $prepared['presentation']] : []);
+            'taxonomy' => array_map(fn ($term) => $this->termResource($term, $sharedCatalog) + ['currently_active' => $current[$term['id']]], $snapshots),
+            'content_hash' => $row->content_hash, 'publishable_languages' => $this->content->publishableLanguages($prepared)]
+            + ($sharedCatalog === null ? ['actor' => $this->actor((int) $row->actor_user_id)] : []) + ['recorded_at' => $row->recorded_at]
+            + ($hasPresentation ? ['presentation' => $prepared['presentation']] : [])
+            + ($schema === 4 ? ['audience_language' => $audience, 'audience_languages' => app(ArticleAudience::class)->eligibleLanguages($prepared)] : []);
     }
 
     public function decode(string $value, int $maxBytes = 500000): array
@@ -137,8 +149,12 @@ final class ArticleSnapshots
         return $data;
     }
 
-    public function termResource(array $snapshot): array
+    public function termResource(array $snapshot, ?Connection $sharedCatalog = null): array
     {
+        $display = app(ArticleDisplayLabels::class)->augment($snapshot['labels'], $snapshot['version_id'], $sharedCatalog);
+        if ($display !== $snapshot['labels']) {
+            $snapshot['display_labels'] = (object) $display;
+        }
         $snapshot['labels'] = (object) $snapshot['labels'];
         $snapshot['descriptions'] = (object) $snapshot['descriptions'];
         if (isset($snapshot['seo'])) {

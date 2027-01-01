@@ -20,6 +20,7 @@ import {
   useSchemaForm,
 } from "../forms";
 import { Dialog, RecentPasswordDialog, useRecentPasswordDialogPrompt } from "../overlays";
+import { ArticleAssignmentDialog } from "../patientArticles/ArticleAssignmentDialog";
 import { normalizeProductLocale } from "../preferences/localization";
 import { checkupinoApi, useAdminUserQuery } from "../query/api";
 import {
@@ -46,7 +47,9 @@ const UserEditorForm = ({
   onClose,
   onSaved,
   user,
-}: Omit<UserEditorProps, "userId"> & { readonly user?: AdminUser }) => {
+}: Omit<UserEditorProps, "userId"> & {
+  readonly user?: AdminUser & { readonly revision: string };
+}) => {
   const { t, i18n } = useTranslation();
   const locale = normalizeProductLocale(i18n.resolvedLanguage);
   const creating = !user;
@@ -78,6 +81,7 @@ const UserEditorForm = ({
   const [failure, setFailure] = useState<unknown>(null);
   const [confirmationFailure, setConfirmationFailure] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [choosingArticles, setChoosingArticles] = useState(false);
   const operation = useRef<AbortController | null>(null);
   const invalidField = useRef<(typeof userEditorFields)[number] | null>(null);
   const { setFocus } = form;
@@ -119,7 +123,7 @@ const UserEditorForm = ({
     });
     try {
       const saved = await coordinator.run(
-        () => userWriteGateway.save(values, user?.id ?? null, controller.signal),
+        () => userWriteGateway.save(values, user ?? null, controller.signal),
         passwordPrompt.prompt,
         { signal: controller.signal },
       );
@@ -169,6 +173,16 @@ const UserEditorForm = ({
     : ["patient", "doctor", ...(manageAdminIdentities ? ["admin"] : [])];
   const states = ["free", "trial", "active", "expired", "suspended"];
 
+  if (choosingArticles && user) {
+    return (
+      <ArticleAssignmentDialog
+        target={{ kind: "staff", patientId: user.public_id }}
+        patientName={user.name ?? undefined}
+        onClose={() => setChoosingArticles(false)}
+      />
+    );
+  }
+
   return (
     <>
       <Dialog
@@ -179,6 +193,16 @@ const UserEditorForm = ({
         title={t(creating ? "users.createTitle" : "users.editTitle")}
         footer={
           <>
+            {user?.role === "patient" && user.account_state === "active" && (
+              <button
+                className="btn btn-soft-primary"
+                type="button"
+                disabled={busy}
+                onClick={() => setChoosingArticles(true)}
+              >
+                {t("articleAssignments.choose")}
+              </button>
+            )}
             <button className="btn btn-light" disabled={busy} onClick={close} type="button">
               {t("users.cancel")}
             </button>
@@ -209,27 +233,41 @@ const UserEditorForm = ({
           <fieldset disabled={busy}>
             <TextField {...field("first_name", true)} autoComplete="given-name" maxLength={100} />
             <TextField {...field("last_name", true)} autoComplete="family-name" maxLength={100} />
-            <TextField {...field("email", true)} autoComplete="off" maxLength={255} type="email" />
-            <TextField
-              {...field("phone", true)}
-              autoComplete="off"
-              maxLength={30}
-              normalizeDigits
-              type="tel"
-            />
-            <DateField
-              errorMessages={fieldErrorMessages(birthDateError)}
-              id="user-birth_date"
-              label={t("users.field.birth_date")}
-              locale={locale}
-              name={birthDateName}
-              onBlur={blurBirthDate}
-              onValueChange={changeBirthDate}
-              ref={birthDateRef}
-              required
-              value={birthDate}
-            />
-            <TextField {...field("NID", true)} autoComplete="off" maxLength={10} normalizeDigits />
+            {creating && (
+              <>
+                <TextField
+                  {...field("email", true)}
+                  autoComplete="off"
+                  maxLength={255}
+                  type="email"
+                />
+                <TextField
+                  {...field("phone", true)}
+                  autoComplete="off"
+                  maxLength={30}
+                  normalizeDigits
+                  type="tel"
+                />
+                <DateField
+                  errorMessages={fieldErrorMessages(birthDateError)}
+                  id="user-birth_date"
+                  label={t("users.field.birth_date")}
+                  locale={locale}
+                  name={birthDateName}
+                  onBlur={blurBirthDate}
+                  onValueChange={changeBirthDate}
+                  ref={birthDateRef}
+                  required
+                  value={birthDate}
+                />
+                <TextField
+                  {...field("NID", true)}
+                  autoComplete="off"
+                  maxLength={10}
+                  normalizeDigits
+                />
+              </>
+            )}
             {user?.role === "patient" ? (
               <input type="hidden" {...form.register("role")} />
             ) : (
@@ -244,12 +282,12 @@ const UserEditorForm = ({
                 options={states.map((value) => ({ value, label: t(`users.patient.${value}`) }))}
               />
             ) : null}
-            <TextField {...field("city")} maxLength={120} />
-            <TextField {...field("country")} maxLength={120} />
-            <TextField {...field("zip_code")} maxLength={20} normalizeDigits />
-            <TextareaField {...field("bio")} maxLength={2000} rows={3} />
             {creating ? (
               <>
+                <TextField {...field("city")} maxLength={120} />
+                <TextField {...field("country")} maxLength={120} />
+                <TextField {...field("zip_code")} maxLength={20} normalizeDigits />
+                <TextareaField {...field("bio")} maxLength={2000} rows={3} />
                 <TextField
                   {...field("password", true)}
                   autoComplete="new-password"
@@ -318,8 +356,15 @@ export const UserEditor = (props: UserEditorProps) => {
     refetchOnMountOrArgChange: true,
   });
   if (props.userId === null) return <UserEditorForm {...props} />;
-  if (currentData && !isFetching && !(currentData.role === "admin" && !props.manageAdminIdentities))
-    return <UserEditorForm {...props} user={currentData} />;
+  const revision = currentData?.revision;
+  if (
+    currentData &&
+    revision &&
+    !error &&
+    !isFetching &&
+    !(currentData.role === "admin" && !props.manageAdminIdentities)
+  )
+    return <UserEditorForm {...props} user={{ ...currentData, revision }} />;
   return (
     <Dialog locale={locale} onClose={props.onClose} open title={t("users.editTitle")}>
       {isFetching ? (

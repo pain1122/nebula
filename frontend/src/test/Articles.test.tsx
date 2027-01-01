@@ -13,6 +13,9 @@ import Articles, {
   NewArticle,
   articleListQuery,
 } from "../pages/Administration/content/Articles";
+import PatientDraftPreview, {
+  type ArticlePreviewPayload,
+} from "../pages/Administration/content/PatientDraftPreview";
 import Taxonomies from "../pages/Administration/content/Taxonomies";
 import { adminCapabilitiesFor } from "../modules/checkupino/auth/capabilities";
 import { classifyWireFailure, TransportError } from "../modules/checkupino/api/wire";
@@ -39,13 +42,20 @@ import {
   validPublicationInput,
 } from "../modules/checkupino/content/publication";
 
-const { execute, actor, listeners, passwordRun } = vi.hoisted(() => ({
+const { execute, actor, listeners, passwordRun, previewTab } = vi.hoisted(() => ({
   execute: vi.fn<(request: TransportRequest) => Promise<TransportResponse<unknown>>>(),
-  actor: { id: 1, roles: ["admin"] },
+  actor: { id: 1, public_id: "01j00000000000000000000003", roles: ["admin"] },
+  previewTab: vi.fn<
+    (href: string, kind: string, payload: ArticlePreviewPayload, owner?: string) => boolean
+  >(() => true),
   listeners: new Set<() => void>(),
   passwordRun: vi.fn<(action: () => Promise<unknown>) => Promise<unknown>>(
     async (action: () => Promise<unknown>) => action(),
   ),
+}));
+vi.mock("../modules/checkupino/preview/previewTab", async (original) => ({
+  ...(await original<typeof import("../modules/checkupino/preview/previewTab")>()),
+  openPreviewTab: previewTab,
 }));
 vi.mock("../Layouts/ShellAuthContext", () => ({
   useShellAuth: () => ({ capabilities: adminCapabilitiesFor(actor), userProfile: actor }),
@@ -213,6 +223,7 @@ const draftContext = (creating: boolean) =>
   envelope({
     id: creating ? null : id,
     current: creating ? null : current,
+    patient_article_ref: creating ? null : id,
     revision,
     catalog_revision: 1,
     can_create: creating,
@@ -276,6 +287,7 @@ async function mount(path = "/articles", locale: "en" | "fa" = "en") {
 }
 beforeEach(() => {
   actor.id = 1;
+  previewTab.mockClear();
   actor.roles = ["admin"];
   listeners.clear();
   passwordRun.mockClear();
@@ -339,6 +351,105 @@ async function confirm(locale: "en" | "fa" = "en", editorial = false) {
 }
 
 describe("article and taxonomy administration", () => {
+  it("requires explicit import reconciliation for the exact unsaved version and never sends it on a draft", async () => {
+    const original = execute.getMockImplementation()!;
+    execute.mockImplementation(async (request) => {
+      if (request.path.endsWith("/write-context")) {
+        return {
+          data: envelope({
+            ...parseDraftContext(draftContext(false), id),
+            import_publication_hold: {
+              codes: ["unsupported_source_elements", "short_booklet_review"],
+              digest: "e".repeat(64),
+              reconcilable: true,
+            },
+          }),
+          status: 200,
+          headers: {},
+        };
+      }
+      if (request.method === "PUT") {
+        const published = {
+          ...current,
+          working_state: "published",
+          status: "published",
+          has_unpublished_changes: false,
+          published: current.working,
+          review: {
+            version: current.working.version,
+            content_hash: current.working.content_hash,
+            actor: { id: actorId, name: "Author" },
+            recorded_at: clock,
+            kind: "editorial",
+          },
+        };
+        return { data: envelope(published), status: 200, headers: {} };
+      }
+      return original(request);
+    });
+    await mount("/articles/" + id + "?edit=1");
+    const action = await screen.findByLabelText(en["content.composer.action"]);
+    expect(screen.queryByText(en["content.importHold.title"])).toBeNull();
+    await userEvent.selectOptions(action, "publish");
+    expect(
+      screen.getByText(en["content.importHold.code.unsupported_source_elements"]),
+    ).toBeVisible();
+    expect(screen.getByText(en["content.importHold.code.short_booklet_review"])).toBeVisible();
+    const confirm = screen.getByRole("checkbox", { name: en["content.importHold.acknowledge"] });
+    const publish = screen.getByRole("button", { name: en["content.composer.publish"] });
+    expect(confirm).not.toBeChecked();
+    expect(publish).toBeDisabled();
+    await userEvent.click(confirm);
+    expect(publish).toBeEnabled();
+    fireEvent.change(document.querySelector("#article-title-en")!, {
+      target: { value: "Reworked source title" },
+    });
+    expect(confirm).not.toBeChecked();
+    expect(publish).toBeDisabled();
+    await userEvent.selectOptions(action, "draft");
+    expect(screen.queryByText(en["content.importHold.title"])).toBeNull();
+    await userEvent.selectOptions(action, "publish");
+    expect(
+      screen.getByRole("checkbox", { name: en["content.importHold.acknowledge"] }),
+    ).not.toBeChecked();
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: en["content.importHold.acknowledge"] }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: en["content.composer.publish"] }));
+    await waitFor(() => expect(writeCalls()).toHaveLength(1));
+    expect(writeCalls()[0][0].body).toMatchObject({
+      intent: "publish",
+      import_holds_reconciled: true,
+    });
+  });
+
+  it("keeps ordinary draft saves available when an import finding requires manual escalation", async () => {
+    const original = execute.getMockImplementation()!;
+    execute.mockImplementation(async (request) => {
+      if (request.path.endsWith("/write-context"))
+        return {
+          data: envelope({
+            ...parseDraftContext(draftContext(false), id),
+            import_publication_hold: { codes: [], digest: "f".repeat(64), reconcilable: false },
+          }),
+          status: 200,
+          headers: {},
+        };
+      return original(request);
+    });
+    await mount("/articles/" + id + "?edit=1");
+    const action = await screen.findByLabelText(en["content.composer.action"]);
+    await userEvent.selectOptions(action, "publish");
+    expect(screen.getByText(en["content.importHold.unavailable"])).toBeVisible();
+    expect(
+      screen.queryByRole("checkbox", { name: en["content.importHold.acknowledge"] }),
+    ).toBeNull();
+    expect(screen.getByRole("button", { name: en["content.composer.publish"] })).toBeDisabled();
+    await userEvent.selectOptions(action, "draft");
+    await userEvent.click(screen.getByRole("button", { name: en["content.saveDraft"] }));
+    await waitFor(() => expect(writeCalls()).toHaveLength(1));
+    expect(writeCalls()[0][0].body).not.toHaveProperty("import_holds_reconciled");
+  });
   it("retains actual Farsi publication labels rather than encoding replacement characters", () => {
     const keys = Object.keys(fa).filter(
       (key) => key.startsWith("content.composer.") || key === "adminManage.article-create",
@@ -658,7 +769,7 @@ describe("article and taxonomy administration", () => {
   );
 
   it.each(["en", "fa"] as const)(
-    "renders %s retained grid/list, safe metadata and composed filters",
+    "renders %s staff table with direct edit link and composed filters",
     async (locale) => {
       const copy = locale === "en" ? en : fa;
       const view = await mount("/articles", locale);
@@ -666,12 +777,11 @@ describe("article and taxonomy administration", () => {
         await screen.findByRole("link", {
           name: locale === "en" ? "Synthetic article" : "مقاله آزمایشی",
         }),
-      ).toHaveAttribute("href", "/articles/" + id);
-      expect(view.container.querySelector("[data-article-grid]")).toBeTruthy();
+      ).toHaveAttribute("href", "/articles/" + id + "?edit=1");
+      expect(view.container.querySelector("[data-article-grid]")).toBeNull();
       expect(view.container.textContent).not.toMatch(/PRIVATE|content\./);
-      await userEvent.click(screen.getByRole("button", { name: copy["content.list"] }));
       expect(await screen.findByRole("table")).toBeVisible();
-      fireEvent.change(screen.getByLabelText(copy["content.searchArticles"]), {
+      fireEvent.change(screen.getByRole("searchbox"), {
         target: { value: "100% care_test" },
       });
       await waitFor(() => expect(execute.mock.calls.at(-1)?.[0].query?.q).toBe("100% care_test"));
@@ -686,12 +796,8 @@ describe("article and taxonomy administration", () => {
       waitFor(() => expect(root.querySelector(cover)).toBeVisible());
 
     await expectCover(view.container);
-    await userEvent.click(screen.getByRole("button", { name: en["content.list"] }));
     await expectCover(await screen.findByRole("table"));
     await userEvent.click(screen.getByRole("link", { name: "Synthetic article" }));
-    const edit = await screen.findByRole("button", { name: en["content.editDraft"] });
-    await expectCover(view.container);
-    await userEvent.click(edit);
     await screen.findByRole("textbox", { name: en["content.title"] });
     await expectCover(view.container);
     expect(writeCalls()).toHaveLength(0);
@@ -701,10 +807,12 @@ describe("article and taxonomy administration", () => {
     current.sapiba_imported = true;
     current.working.translations.fa.body_html =
       "<h4>فهرست مطالب</h4>\nفهرست\n<p>متن مقاله</p><h2>مراقبت</h2><h3>پیگیری</h3><h4>فهرست منابع</h4>";
-    await mount("/articles/" + id, "fa");
+    const mounted = await mount("/articles/" + id, "fa");
 
     const checkContents = (nav: HTMLElement) => {
       expect(nav).toHaveAttribute("dir", "rtl");
+      expect(nav.querySelector("details")?.open).toBe(false);
+      fireEvent.click(nav.querySelector("summary")!);
       const links = within(nav).getAllByRole("link");
       expect(links.map((link) => link.textContent)).toEqual(["مراقبت", "پیگیری", "فهرست منابع"]);
       const body = nav.nextElementSibling;
@@ -720,10 +828,23 @@ describe("article and taxonomy administration", () => {
 
     const navigation = { name: fa["patientArticles.contents"] };
     checkContents(await screen.findByRole("navigation", navigation));
+    current = {
+      ...current,
+      published: null,
+      status: "draft",
+      has_unpublished_changes: false,
+    } as unknown as typeof current;
     await userEvent.click(screen.getByRole("button", { name: fa["content.editDraft"] }));
-    await userEvent.click(await screen.findByRole("button", { name: fa["content.previewDraft"] }));
-    const preview = await screen.findByRole("dialog", { name: fa["content.previewDraft"] });
-    checkContents(within(preview).getByRole("navigation", navigation));
+    await userEvent.click(await screen.findByRole("button", { name: fa["content.preview"] }));
+    const payload = previewTab.mock.calls.at(-1)![2];
+    const preview = render(
+      <I18nextProvider i18n={mounted.i18n}>
+        <MemoryRouter>
+          <PatientDraftPreview {...payload} />
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+    checkContents(within(preview.container).getByRole("navigation", navigation));
     expect(writeCalls()).toHaveLength(0);
   });
 
@@ -993,6 +1114,33 @@ describe("guarded taxonomy writes", () => {
           confirmed: true,
         },
       });
+    },
+  );
+  it.each(["en", "fa"] as const)(
+    "shows reviewed %s labels without substituting canonical edit values",
+    async (locale) => {
+      const defaultRequest = execute.getMockImplementation()!;
+      const projected = {
+        ...term(),
+        labels: { en: "", fa: "Canonical Farsi" },
+        display_labels: { en: "Reviewed English", fa: "Canonical Farsi", ar: "Reviewed Arabic" },
+      };
+      execute.mockImplementation(async (request) => {
+        const response = await defaultRequest(request);
+        if (request.path.endsWith(`/${termId}/write-context`))
+          return { ...response, data: termContext(false, projected) };
+        if (request.path === "/api/admin/article-taxonomies")
+          return { ...response, data: pageWire([projected]) };
+        return response;
+      });
+      await mount("/article-taxonomies", locale);
+      await screen.findByText(locale === "en" ? "Reviewed English" : "Canonical Farsi");
+      await userEvent.click(
+        screen.getByRole("button", { name: (locale === "en" ? en : fa)["content.term.update"] }),
+      );
+      await waitFor(() => expect(document.querySelector("#article-term-en")).toHaveValue(""));
+      expect(document.querySelector("#article-term-fa")).toHaveValue("Canonical Farsi");
+      expect(writeCalls()).toHaveLength(0);
     },
   );
   it("uses a large-screen dialog for tag editing", async () => {
@@ -1272,50 +1420,434 @@ describe("Velzon article authoring layout", () => {
       expect(new Set(ids).size).toBe(ids.length);
     },
   );
-  it("previews unsaved content and closes without sending a save or changing the draft", async () => {
+  it("selects a PDF in the new article form and binds the upload receipt in the ordinary save", async () => {
+    const original = execute.getMockImplementation()!;
+    const file = new File(["%PDF-1.4\nsynthetic"], "education.pdf", { type: "application/pdf" });
+    const uploadId = "01k7g3sjhb0000000000000009";
+    execute.mockImplementation(async (request) => {
+      if (request.method === "GET" && request.path.endsWith("/write-context"))
+        return {
+          data: envelope({
+            ...parseDraftContext(draftContext(true), null),
+            pdf_upload_max_bytes: 10485760,
+            pdf_attachments: [],
+          }),
+          status: 200,
+          headers: {},
+        };
+      if (request.path === "/api/admin/article-pdf-uploads") {
+        expect(request.body).toBeInstanceOf(FormData);
+        const form = request.body as FormData;
+        expect(form.get("file")).toBe(file);
+        expect(form.get("language")).toBe("en");
+        return {
+          data: envelope({
+            id: uploadId,
+            language: "en",
+            title: file.name,
+            size_bytes: file.size,
+            checksum_sha256: "a".repeat(64),
+          }),
+          status: 201,
+          headers: {},
+        };
+      }
+      return original(request);
+    });
     await mount("/articles/new");
-    await waitFor(() => expect(screen.getByLabelText(en["content.slug"])).toBeEnabled());
-    fireEvent.change(screen.getByRole("textbox", { name: en["content.title"] }), {
-      target: { value: "Unsaved article title" },
+    expect(document.querySelector("[data-article-thumbnail]")?.nextElementSibling).toBe(
+      document.querySelector("[data-article-pdf-attachment]"),
+    );
+    expect(Array.from(document.querySelectorAll(".react-select__control")).length).toBeGreaterThan(
+      0,
+    );
+
+    const input = screen.getByLabelText("Choose PDF file");
+    await waitFor(() => expect(input).toBeEnabled());
+    for (const control of document.querySelectorAll(".react-select__control"))
+      expect(getComputedStyle(control).backgroundColor).toBe("var(--vz-secondary-bg)");
+    await userEvent.upload(input, file);
+    expect(screen.getByText("education.pdf")).toBeVisible();
+    fireEvent.change(screen.getByLabelText(en["content.slug"]), {
+      target: { value: "synthetic-article" },
     });
-    fireEvent.change(screen.getByLabelText(en["content.body"] + " en"), {
-      target: { value: "<p>Unsaved preview body</p>" },
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: en["content.saveDraft"] })).toBeEnabled(),
+    );
+    await userEvent.click(screen.getByRole("button", { name: en["content.saveDraft"] }));
+    await waitFor(() => expect(writeCalls()).toHaveLength(2));
+    expect(writeCalls().map(([r]) => r.path)).toEqual([
+      "/api/admin/article-pdf-uploads",
+      "/api/admin/articles",
+    ]);
+    expect(writeCalls()[1][0].body).toMatchObject({ pdf_upload_id: uploadId, intent: "draft" });
+  });
+  it.each(["/articles/new", "/articles/" + id + "?edit=1"])(
+    "new-tab patient preview on %s keeps unsaved data",
+    async (route) => {
+      current = {
+        ...current,
+        published: null,
+        status: "draft",
+        has_unpublished_changes: false,
+      } as unknown as typeof current;
+      const mounted = await mount(route);
+      await waitFor(() =>
+        expect(screen.getByRole("textbox", { name: en["content.title"] })).toBeEnabled(),
+      );
+      fireEvent.change(screen.getByRole("textbox", { name: en["content.title"] }), {
+        target: { value: "Reader preview title" },
+      });
+      fireEvent.change(screen.getByLabelText(en["content.body"] + " en"), {
+        target: { value: "<p>Unsaved reader content</p>" },
+      });
+      expect(screen.queryByRole("button", { name: en["content.previewDraft"] })).toBeNull();
+      expect(
+        screen
+          .getByRole("button", { name: en["content.preview"] })
+          .closest("[data-article-actions]"),
+      ).not.toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: en["content.preview"] }));
+      expect(previewTab).toHaveBeenCalledWith(
+        route === "/articles/new" ? "/my/articles/preview" : "/my/articles/" + id,
+        "article",
+        expect.objectContaining({
+          language: "en",
+          fields: expect.objectContaining({
+            translations: expect.objectContaining({
+              en: expect.objectContaining({ title: "Reader preview title" }),
+            }),
+          }),
+        }),
+        actor.public_id,
+      );
+      const payload = previewTab.mock.calls.at(-1)![2];
+      const preview = render(
+        <I18nextProvider i18n={mounted.i18n}>
+          <MemoryRouter>
+            <PatientDraftPreview {...payload} />
+          </MemoryRouter>
+        </I18nextProvider>,
+      );
+      expect(
+        within(preview.container).getByRole("heading", { level: 1, name: "Reader preview title" }),
+      ).toBeVisible();
+      expect(preview.container.querySelector(".patient-article-body")).toHaveTextContent(
+        "Unsaved reader content",
+      );
+      expect(screen.queryByRole("dialog", { name: en["content.preview"] })).toBeNull();
+      expect(writeCalls()).toHaveLength(0);
+    },
+  );
+  it("opens clean published articles using their actual patient URL", async () => {
+    current = {
+      ...current,
+      working_state: "published",
+      status: "published",
+      has_unpublished_changes: false,
+      published: current.working,
+      review: {
+        version: current.working.version,
+        content_hash: current.working.content_hash,
+        actor: { id: actorId, name: "Author" },
+        recorded_at: clock,
+        kind: "editorial",
+      },
+    } as unknown as typeof current;
+    await mount("/articles/" + id + "?edit=1");
+    const link = await screen.findByRole("link", { name: en["content.preview"] });
+    expect(link).toHaveAttribute("href", "/my/articles/" + id);
+    expect(link.closest("[data-article-actions]")).not.toBeNull();
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(previewTab).not.toHaveBeenCalled();
+  });
+  it("single Preview opens saved working PDF privately when backend preview is enabled", async () => {
+    const original = execute.getMockImplementation()!;
+    const attachment = {
+      id: actorId,
+      language: "en",
+      title: "Saved private booklet.pdf",
+      size_bytes: 1000,
+      checksum_sha256: "a".repeat(64),
+    };
+    execute.mockImplementation(async (request) => {
+      if (
+        request.path === "/api/admin/articles/" + id + "/write-context" &&
+        request.method === "GET"
+      ) {
+        return {
+          data: envelope({
+            ...(draftContext(false).data as Record<string, unknown>),
+            pdf_preview_enabled: true,
+            pdf_attachments: [attachment],
+          }),
+          status: 200,
+          headers: {},
+        };
+      }
+      return original(request);
     });
-    await userEvent.click(screen.getByRole("button", { name: en["content.previewDraft"] }));
-    const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByRole("heading", { name: "Unsaved article title" })).toBeVisible();
-    expect(within(dialog).getByText("Unsaved preview body")).toBeVisible();
-    await userEvent.click(within(dialog).getByText(en["content.close"], { selector: "button" }));
-    expect(screen.getByRole("textbox", { name: en["content.title"] })).toHaveValue(
-      "Unsaved article title",
+    await mount("/articles/" + id + "?edit=1");
+    const button = await screen.findByRole("button", { name: en["content.preview"] });
+    expect(button.closest("[data-article-actions]")).not.toBeNull();
+    await userEvent.click(button);
+    expect(previewTab).toHaveBeenCalledWith(
+      "/my/articles/" + id,
+      "article",
+      expect.objectContaining({
+        privatePdf: { articleId: id, versionId: current.working.id, attachment },
+      }),
+      actor.public_id,
     );
     expect(writeCalls()).toHaveLength(0);
   });
-  it("opens the entire long Farsi draft in the retained Preview dialog without saving", async () => {
-    await mount("/articles/new", "fa");
+  it("uses the published patient URL even when a newer working draft exists", async () => {
+    await mount("/articles/" + id + "?edit=1");
+    const link = await screen.findByRole("link", { name: en["content.preview"] });
+    expect(link.closest("[data-article-actions]")).not.toBeNull();
+    expect(link).toHaveAttribute("href", "/my/articles/" + id);
+    expect(previewTab).not.toHaveBeenCalled();
+  });
+  it("opens entire long Farsi draft in the patient preview tab", async () => {
+    const mounted = await mount("/articles/new", "fa");
     await waitFor(() => expect(screen.getByLabelText(fa["content.slug"])).toBeEnabled());
     const body = `<h2>مطلب کامل</h2><p>${"آموزشی ".repeat(20000)}FULL-FARSI-END</p>`;
     fireEvent.change(screen.getByLabelText(fa["content.body"] + " fa"), {
       target: { value: body },
     });
-    await userEvent.click(screen.getByRole("button", { name: fa["content.previewDraft"] }));
-    const dialog = screen.getByRole("dialog");
-    const article = dialog.querySelector("article");
-    expect(article).toHaveAttribute("lang", "fa");
-    expect(article).toHaveAttribute("dir", "rtl");
-    const previewBody = article?.querySelector(":scope > div");
-    const renderedBody = previewBody?.cloneNode(true) as HTMLElement | undefined;
-    const heading = renderedBody?.querySelector("h2");
-    expect(heading).toHaveAttribute("tabindex", "-1");
-    heading?.removeAttribute("id");
-    heading?.removeAttribute("tabindex");
-    expect(renderedBody?.innerHTML).toBe(body);
+    await userEvent.click(screen.getByRole("button", { name: fa["content.preview"] }));
+    const payload = previewTab.mock.calls.at(-1)![2];
+    const preview = render(
+      <I18nextProvider i18n={mounted.i18n}>
+        <MemoryRouter>
+          <PatientDraftPreview {...payload} />
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+    const previewBody = preview.container.querySelector(".patient-article-body");
+    expect(previewBody).toHaveAttribute("lang", "fa");
+    expect(previewBody).toHaveAttribute("dir", "rtl");
     expect(previewBody?.textContent?.endsWith("FULL-FARSI-END")).toBe(true);
     expect(previewBody?.textContent?.length).toBeGreaterThan(100000);
-    await userEvent.click(within(dialog).getByText(fa["content.close"], { selector: "button" }));
-    expect(screen.getByLabelText(fa["content.body"] + " fa")).toHaveValue(body);
     expect(writeCalls()).toHaveLength(0);
   });
+  it("authors English and Arabic in their own editors without an article audience flag", async () => {
+    const original = execute.getMockImplementation()!;
+    const v5 = {
+      ...version(),
+      schema_version: 5,
+      publishable_languages: ["en", "ar"],
+      translations: {
+        en: {
+          title: "English version",
+          summary: "",
+          body_html: "<p>English body.</p>",
+          seo: emptySeo(),
+        },
+        ar: {
+          title: "Arabic version",
+          summary: "",
+          body_html: "<p>Arabic body.</p>",
+          seo: emptySeo(),
+        },
+      },
+    };
+    execute.mockImplementation(async (request) => {
+      if (request.method === "GET" && request.path === "/api/admin/articles/write-context")
+        return {
+          data: envelope({
+            ...parseDraftContext(draftContext(true), null),
+            audience_enabled: true,
+            translation_presence_enabled: true,
+          }),
+          status: 200,
+          headers: {},
+        };
+      if (request.method === "POST" && request.path === "/api/admin/articles")
+        return { data: envelope({ ...article(), working: v5 }), status: 201, headers: {} };
+      return original(request);
+    });
+    await mount("/articles/new");
+    await waitFor(() => expect(screen.getByLabelText(en["content.slug"])).toBeEnabled());
+    expect(screen.queryByLabelText("Article audience")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("tab")).toHaveLength(3);
+    fireEvent.change(screen.getByLabelText(en["content.slug"]), {
+      target: { value: "language-presence" },
+    });
+    fireEvent.change(screen.getByLabelText(en["content.title"]), {
+      target: { value: "English version" },
+    });
+    fireEvent.change(screen.getByLabelText(en["content.body"] + " en"), {
+      target: { value: "<p>English body.</p>" },
+    });
+    await userEvent.click(screen.getByRole("tab", { name: en["content.language.ar"] }));
+    expect(document.querySelector("#article-title-ar")).toBeEnabled();
+    expect(document.querySelector("#article-title-en")).toBeNull();
+    fireEvent.change(screen.getByLabelText(en["content.title"]), {
+      target: { value: "Arabic version" },
+    });
+    fireEvent.change(screen.getByLabelText(en["content.body"] + " ar"), {
+      target: { value: "<p>Arabic body.</p>" },
+    });
+    await userEvent.click(screen.getByRole("tab", { name: en["content.language.fa"] }));
+    await userEvent.click(screen.getByRole("tab", { name: en["content.language.en"] }));
+    expect(screen.getByLabelText(en["content.title"])).toHaveValue("English version");
+    const save = screen.getByRole("button", { name: en["content.saveDraft"] });
+    await waitFor(() => expect(save).toBeEnabled());
+    await userEvent.click(save);
+    await waitFor(() => expect(writeCalls()).toHaveLength(1));
+    const payload = writeCalls()[0][0].body as { translations: object };
+    expect(payload).not.toHaveProperty("audience_language");
+    expect(Object.keys(payload.translations)).toEqual(["en", "ar"]);
+    expect(payload.translations).toMatchObject({
+      en: { title: "English version" },
+      ar: { title: "Arabic version" },
+    });
+  });
+
+  it("uses one audience selector for Arabic title, body, SEO and saved content", async () => {
+    const original = execute.getMockImplementation()!;
+    const v4 = {
+      ...version(),
+      schema_version: 4,
+      audience_language: "ar",
+      audience_languages: ["ar"],
+      publishable_languages: ["ar"],
+      translations: {
+        ar: {
+          title: "Arabic article",
+          summary: "",
+          body_html: "<p>Arabic content</p>",
+          seo: emptySeo(),
+        },
+      },
+    };
+    execute.mockImplementation(async (request) => {
+      if (request.method === "GET" && request.path === "/api/admin/articles/write-context")
+        return {
+          data: envelope({
+            ...parseDraftContext(draftContext(true), null),
+            audience_enabled: true,
+          }),
+          status: 200,
+          headers: {},
+        };
+      if (request.method === "POST" && request.path === "/api/admin/articles")
+        return { data: envelope({ ...article(), working: v4 }), status: 201, headers: {} };
+      return original(request);
+    });
+    await mount("/articles/new");
+    const audience = await screen.findByLabelText("Article audience");
+    await waitFor(() => expect(audience).toBeEnabled());
+    const save = screen.getByRole("button", { name: en["content.saveDraft"] });
+    expect(save).toBeDisabled();
+    expect(screen.queryByLabelText(en["content.slug"])).not.toBeInTheDocument();
+    expect(screen.queryAllByRole("tab")).toHaveLength(0);
+    expect(screen.getByText(en["content.audience.draftHint"])).toBeInTheDocument();
+    fireEvent.change(audience, { target: { value: "ar" } });
+    fireEvent.change(screen.getByLabelText(en["content.slug"]), {
+      target: { value: "arabic-article" },
+    });
+    expect(
+      document
+        .querySelector("[data-article-audience]")
+        ?.nextElementSibling?.querySelector("#article-title-ar"),
+    ).toBeTruthy();
+    expect(document.querySelector("#article-title-en")).toBeNull();
+    expect(document.querySelector("#article-title-fa")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: en["content.seo.heading"] }));
+    expect(document.querySelector("#article-seo-language")).toBeNull();
+    expect(document.querySelector("[data-article-seo-language=ar]")).toBeTruthy();
+    expect(document.querySelector("[data-article-seo-language=en]")).toBeNull();
+    const pane = document.querySelector("#article-content-pane-ar")!;
+    expect(pane.querySelector('[lang="ar"]')).toHaveAttribute("dir", "rtl");
+    fireEvent.change(pane.querySelector("#article-title-ar")!, {
+      target: { value: "Arabic article" },
+    });
+    fireEvent.change(screen.getByLabelText(en["content.body"] + " ar"), {
+      target: { value: "<p>Arabic content</p>" },
+    });
+    fireEvent.change(audience, { target: { value: "fa" } });
+    expect(document.querySelector("#article-title-ar")).toBeNull();
+    expect(document.querySelector("#article-title-fa")).toBeTruthy();
+    expect(document.querySelector("[data-article-seo-language=fa]")).toBeTruthy();
+    fireEvent.change(audience, { target: { value: "ar" } });
+    expect(document.querySelector("#article-title-ar")).toHaveValue("Arabic article");
+    expect(screen.getByLabelText(en["content.body"] + " ar")).toHaveValue("<p>Arabic content</p>");
+    expect(screen.queryAllByRole("tab")).toHaveLength(0);
+    await waitFor(() => expect(save).toBeEnabled());
+    await userEvent.click(save);
+    await waitFor(() => expect(writeCalls()).toHaveLength(1));
+    expect(writeCalls()[0]![0].body).toMatchObject({
+      audience_language: "ar",
+      translations: { ar: { title: "Arabic article", body_html: "<p>Arabic content</p>" } },
+    });
+    expect(
+      Object.keys((writeCalls()[0]![0].body as { translations: object }).translations),
+    ).toEqual(["ar"]);
+    expect(validateArticle({ ...article(), working: v4 }).working.audience_language).toBe("ar");
+    expect(() =>
+      validateArticle({ ...article(), working: { ...v4, audience_languages: ["en"] } }),
+    ).toThrow();
+    expect(() =>
+      validateArticle({ ...article(), working: { ...v4, schema_version: 3 } }),
+    ).toThrow();
+  });
+
+  it("keeps existing legacy content when an editor selects a new article audience", async () => {
+    const original = execute.getMockImplementation()!;
+    const retained = current.working.translations;
+    const working = {
+      ...version(),
+      schema_version: 4,
+      audience_language: "ar",
+      audience_languages: ["ar"],
+      publishable_languages: ["en", "fa", "ar"],
+      translations: {
+        ...retained,
+        ar: {
+          title: "Arabic translation",
+          summary: "",
+          body_html: "<p>Arabic body.</p>",
+          seo: emptySeo(),
+        },
+      },
+    };
+    execute.mockImplementation(async (request) => {
+      if (request.method === "GET" && request.path.endsWith("/write-context"))
+        return {
+          data: envelope({ ...parseDraftContext(draftContext(false), id), audience_enabled: true }),
+          status: 200,
+          headers: {},
+        };
+      if (request.method === "PUT" && request.path === "/api/admin/articles/" + id)
+        return { data: envelope({ ...current, working }), status: 200, headers: {} };
+      return original(request);
+    });
+    await mount("/articles/" + id + "?edit=1");
+    const audience = await screen.findByLabelText("Article audience");
+    await waitFor(() => expect(audience).toBeEnabled());
+    fireEvent.change(audience, { target: { value: "ar" } });
+    fireEvent.change(screen.getByLabelText(en["content.title"]), {
+      target: { value: "Arabic translation" },
+    });
+    fireEvent.change(screen.getByLabelText(en["content.body"] + " ar"), {
+      target: { value: "<p>Arabic body.</p>" },
+    });
+    const save = screen.getByRole("button", { name: en["content.saveDraft"] });
+    await waitFor(() => expect(save).toBeEnabled());
+    await userEvent.click(save);
+    await waitFor(() => expect(writeCalls()).toHaveLength(1));
+    expect(writeCalls()[0][0].body).toMatchObject({
+      audience_language: "ar",
+      translations: retained,
+    });
+    expect(writeCalls()[0][0].body).toMatchObject({
+      translations: { ar: { title: "Arabic translation", body_html: "<p>Arabic body.</p>" } },
+    });
+  });
+
   it("rechecks a newly reduced write policy before dispatching a long draft", async () => {
     const original = execute.getMockImplementation()!;
     let reduced = false;
@@ -1348,6 +1880,61 @@ describe("Velzon article authoring layout", () => {
         execute.mock.calls.filter(([r]) => r.path.endsWith("/write-context")).length,
       ).toBeGreaterThan(1),
     );
+    expect(writeCalls()).toHaveLength(0);
+  });
+  it("loads categories and tags inside the Ajax dropdown, across pages and search without outside pagination", async () => {
+    const original = execute.getMockImplementation()!;
+    const another = { ...term(), id: versionId, labels: { en: "Another category" } };
+    const tagged = { ...term(), id: actorId, kind: "tag", labels: { en: "Searchable tag" } };
+    execute.mockImplementation(async (request) => {
+      if (request.path === "/api/admin/article-taxonomies" && request.query?.per_page === 30) {
+        const page = Number(request.query.page ?? 1);
+        const searching = request.query.q === "Another";
+        const wire = pageWire(
+          request.query.kind === "tag" ? [tagged] : searching || page === 2 ? [another] : [term()],
+          page,
+        );
+        wire.meta.pagination = {
+          ...wire.meta.pagination,
+          per_page: 30,
+          last_page: searching || request.query.kind === "tag" ? 1 : 2,
+          total: searching || request.query.kind === "tag" ? 1 : 31,
+        };
+        return { data: wire, status: 200, headers: {} };
+      }
+      return original(request);
+    });
+    const view = await mount("/articles/new");
+    await waitFor(() => expect(screen.getByLabelText(en["content.slug"])).toBeEnabled());
+    const pickers = view.container.querySelectorAll<HTMLElement>("[data-taxonomy-ajax-picker]");
+    expect(pickers).toHaveLength(2);
+    const category = within(pickers[0]);
+    const search = category.getByRole("combobox", { name: en["content.searchTerms"] });
+    await userEvent.click(search);
+    await category.findByRole("option", { name: /Care/ });
+    const menu = pickers[0].querySelector(".react-select__menu-list")!;
+    Object.defineProperties(menu, { scrollHeight: { value: 200 }, clientHeight: { value: 100 } });
+    menu.scrollTop = 100;
+    fireEvent.wheel(menu, { deltaY: 10 });
+    await category.findByRole("option", { name: "Another category" });
+    expect(category.getByRole("option", { name: /Care/ })).toBeVisible();
+    await userEvent.type(search, "Another");
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: expect.objectContaining({ q: "Another", page: 1, kind: "category" }),
+        }),
+      ),
+    );
+    await category.findByRole("option", { name: "Another category" });
+    expect(category.queryByRole("option", { name: /Care/ })).toBeNull();
+    await userEvent.click(category.getByRole("option", { name: "Another category" }));
+    await userEvent.keyboard("{Escape}");
+    const tags = within(pickers[1]);
+    await userEvent.click(tags.getByRole("combobox", { name: en["content.searchTerms"] }));
+    await tags.findByRole("option", { name: "Searchable tag" });
+    expect(category.queryByLabelText(en["content.pagination"])).toBeNull();
+    expect(tags.queryByLabelText(en["content.pagination"])).toBeNull();
     expect(writeCalls()).toHaveLength(0);
   });
   it("selects one shared bilingual taxonomy identity without duplicate language entries", async () => {

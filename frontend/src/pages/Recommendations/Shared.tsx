@@ -1,3 +1,4 @@
+import { normalizeProductLocale } from "../../modules/checkupino/preferences/localization";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useShellAuth } from "../../Layouts/ShellAuthContext";
@@ -38,7 +39,7 @@ export function WriteStatus({
         </div>
       )}
       <RecentPasswordDialog
-        locale={i18n.resolvedLanguage === "fa" ? "fa" : "en"}
+        locale={normalizeProductLocale(i18n.resolvedLanguage)}
         request={write.password.request}
         onSubmit={write.password.submit}
         onCancel={write.password.cancel}

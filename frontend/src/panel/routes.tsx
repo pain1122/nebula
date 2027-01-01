@@ -2,6 +2,7 @@ import { lazyPage } from "../Routes/routeHelpers";
 import type { AppRoute } from "../Routes/routeTypes";
 import type { RoleName } from "../types/auth";
 import { adminProductRegistry } from "./registry";
+import { isCentralHospitalDirectoryRoute } from "../modules/checkupino/manifest";
 
 const isRoleName = (role: string): role is RoleName =>
   role === "admin" || role === "doctor" || role === "patient" || role === "root-admin";
@@ -16,6 +17,8 @@ const toAllowedRoles = (roles: readonly string[] | undefined): readonly RoleName
 
 const toAppRoute = (route: (typeof adminProductRegistry.routes)[number]): AppRoute => ({
   allowedRoles: toAllowedRoles(route.access.roles),
+  centralSiteOnly: isCentralHospitalDirectoryRoute(route.id),
+  smsTemplateOwnerOnly: route.id === "admin.sms-templates",
   component: lazyPage(route.load),
   path: route.path,
 });

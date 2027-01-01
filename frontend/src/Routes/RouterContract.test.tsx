@@ -9,11 +9,14 @@ import { authProtectedRoutes, publicRoutes } from "./allRoutes";
 import type { AppRoute } from "./routeTypes";
 
 const { authState } = vi.hoisted(() => ({
-  authState: { profile: null as { roles: RoleName[] } | null },
+  authState: { profile: null as { roles: RoleName[] } | null, hospitalSite: false },
 }));
 
 vi.mock("../Components/Hooks/UserHooks", () => ({
   useProfile: () => ({ loading: false, userProfile: authState.profile }),
+}));
+vi.mock("../modules/checkupino/settings/SiteAppearance", () => ({
+  useSiteAppearance: () => ({ hospitalSite: authState.hospitalSite }),
 }));
 vi.mock("./PatientAssessmentGate", () => ({
   default: ({ children }: PropsWithChildren) => <>{children}</>,
@@ -49,6 +52,11 @@ vi.mock("../pages/Administration/Payments", () => ({
   PaymentDetail: () => <p>payment details</p>,
 }));
 vi.mock("../pages/Administration/Activity", () => ({ default: () => <p>authorized activity</p> }));
+vi.mock("../pages/Administration/Hospitals", () => ({
+  default: () => <p>central hospital list</p>,
+  HospitalCreate: () => <p>central hospital create</p>,
+  HospitalPage: () => <p>central hospital detail</p>,
+}));
 vi.mock("../pages/Administration/Catalog", () => ({
   default: () => <p>catalog checkups</p>,
   Categories: () => <p>catalog categories</p>,
@@ -74,6 +82,7 @@ vi.mock("../pages/Reservations/AdminReservationDetail", () => ({
   default: () => <p>admin reservation detail</p>,
 }));
 vi.mock("../pages/Uploads/UploadLimits", () => ({ default: () => <p>root upload limits</p> }));
+vi.mock("../pages/Administration/SmsTemplates", () => ({ default: () => <p>owned SMS templates</p> }));
 vi.mock("../pages/Administration/GeneralSettings", () => ({
   default: () => <p>root general settings</p>,
 }));
@@ -96,8 +105,9 @@ vi.mock("../devtools/ToolboxRouter", () => ({
   default: () => <p>root toolbox</p>,
 }));
 
-const renderPath = (path: string, roles: RoleName[] | null) => {
+const renderPath = (path: string, roles: RoleName[] | null, hospitalSite = false) => {
   authState.profile = roles ? { roles } : null;
+  authState.hospitalSite = hospitalSite;
 
   return render(
     <MemoryRouter basename="/panel" initialEntries={[path]}>
@@ -154,6 +164,8 @@ describe("canonical /panel router contract", () => {
       "reservations/:reservationId",
       "upload-limits",
       "settings/general",
+      "settings/site-appearance",
+      "settings/sms-templates",
       "book",
       "my/articles",
       "my/articles/:articleId",
@@ -164,6 +176,7 @@ describe("canonical /panel router contract", () => {
       "my/education/selfcare",
       "my/education/human-body",
       "my/education/health-calendar",
+      "my/education/additional-topics",
       "my/education/articles/:articleId",
       "my/reservations",
       "my/questionnaire",
@@ -250,6 +263,23 @@ describe("canonical /panel router contract", () => {
     },
   );
 
+  it.each([
+    ["/panel/hospitals", "central hospital list"],
+    ["/panel/hospitals/new?provision=1", "central hospital create"],
+    ["/panel/hospitals/01MB62WS7FDY2HKQMWBYJBZFV0", "central hospital detail"],
+  ])("denies hospital-site direct directory route %s while allowing central admins", async (path, content) => {
+    for (const role of ["admin", "root-admin"] as const) {
+      const denied = renderPath(path, [role], true);
+      expect(await screen.findByText("canonical admin home")).toBeInTheDocument();
+      expect(screen.queryByText(content)).not.toBeInTheDocument();
+      denied.unmount();
+
+      const allowed = renderPath(path, [role], false);
+      expect(await screen.findByText(content)).toBeInTheDocument();
+      allowed.unmount();
+    }
+  });
+
   it("keeps toolbox rendering root-only under the basename", async () => {
     const rendered = renderPath("/panel/dev/pages-starter", ["admin"]);
     expect(await screen.findByText("canonical admin home")).toBeInTheDocument();
@@ -262,6 +292,14 @@ describe("canonical /panel router contract", () => {
   it("allows root administrators to refresh upload limits", async () => {
     renderPath("/panel/upload-limits", ["root-admin"]);
     expect(await screen.findByText("root upload limits")).toBeInTheDocument();
+  });
+  it.each([
+    [false, "root-admin", true], [false, "admin", false],
+    [true, "admin", true], [true, "root-admin", false],
+    [true, "doctor", false], [true, "patient", false],
+  ] as const)("SMS route authority hospital=%s role=%s", async (hospital, role, allowed) => {
+    renderPath("/panel/settings/sms-templates", [role], hospital);
+    expect(await screen.findByText(allowed ? "owned SMS templates" : "canonical admin home")).toBeInTheDocument();
   });
   it("allows root administrators to refresh general settings", async () => {
     renderPath("/panel/settings/general", ["root-admin"]);

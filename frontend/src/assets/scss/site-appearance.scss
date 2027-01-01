@@ -1,0 +1,61 @@
+@mixin site-button-color($slot) {
+  --vz-btn-color: var(--site-#{$slot}-text);
+  --vz-btn-bg: var(--site-#{$slot});
+  --vz-btn-border-color: var(--site-#{$slot});
+  --vz-btn-hover-color: var(--site-#{$slot}-text);
+  --vz-btn-hover-bg: var(--site-#{$slot});
+  --vz-btn-hover-border-color: var(--site-#{$slot});
+  --vz-btn-active-color: var(--site-#{$slot}-text);
+  --vz-btn-active-bg: var(--site-#{$slot});
+  --vz-btn-active-border-color: var(--site-#{$slot});
+  --vz-btn-focus-shadow-rgb: var(--site-#{$slot}-rgb);
+}
+
+// Scoped brand colors: keep success, warning, danger and clinical state colors intact.
+:root[data-site-accent] {
+  --vz-primary: var(--site-accent);
+  --vz-primary-rgb: var(--site-accent-rgb);
+  --vz-link-color: rgb(var(--site-accent-readable-light));
+  --vz-link-color-rgb: var(--site-accent-readable-light);
+}
+:root[data-site-secondary] {
+  --vz-secondary: var(--site-secondary);
+  --vz-secondary-rgb: var(--site-secondary-rgb);
+}
+
+[data-site-accent] .auth-one-bg .bg-overlay {
+  background: linear-gradient(110deg,
+    color-mix(in srgb, var(--site-accent) 80%, #000),
+    color-mix(in srgb, var(--site-secondary, var(--site-accent)) 75%, #000));
+}
+
+// These are submit actions, not success-status indicators.
+[data-site-accent] .auth-page-wrapper button[type="submit"].btn-success,
+[data-site-accent] .btn-primary {
+  @include site-button-color(accent);
+}
+
+[data-site-secondary] .btn-secondary {
+  @include site-button-color(secondary);
+}
+
+:root[data-bs-theme="dark"][data-site-accent] {
+  --vz-link-color: rgb(var(--site-accent-readable-dark));
+  --vz-link-color-rgb: var(--site-accent-readable-dark);
+}
+[data-site-accent] .text-primary,
+[data-site-accent] .link-primary {
+  color: rgb(var(--site-accent-readable-light)) !important;
+}
+[data-site-secondary] .text-secondary,
+[data-site-secondary] .link-secondary {
+  color: rgb(var(--site-secondary-readable-light)) !important;
+}
+[data-bs-theme="dark"][data-site-accent] .text-primary,
+[data-bs-theme="dark"][data-site-accent] .link-primary {
+  color: rgb(var(--site-accent-readable-dark)) !important;
+}
+[data-bs-theme="dark"][data-site-secondary] .text-secondary,
+[data-bs-theme="dark"][data-site-secondary] .link-secondary {
+  color: rgb(var(--site-secondary-readable-dark)) !important;
+}

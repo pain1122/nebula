@@ -23,7 +23,8 @@ final class RecommendationMatcher
             if ($this->content->targetPinsCurrent($snapshot, $published)) {
                 $versions = [];
                 foreach ($snapshot['targets'] as $target) {
-                    $versions[$target['id']] = $published[$target['id']]->id;
+                    $articleId=$this->content->targetId($target);
+                    $versions[$articleId]=app(\App\Services\Content\ArticleSourceIdentity::class)->enabled()?$published[$articleId]->public_id:$published[$articleId]->id;
                 }
                 $rules[$id] = [
                     'condition' => RuleCondition::fromArray($snapshot['definition']),

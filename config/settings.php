@@ -1,9 +1,10 @@
 <?php
 
 return [
+    'hospital_site' => env('CHECKUPINO_HOSPITAL_SITE', false),
     'scope_keys' => [
         'marketplace_platform' => 'marketplace',
-        'marketplace_site' => 'marketplace',
+        'marketplace_site' => env('CHECKUPINO_SITE_KEY', 'marketplace'),
         'tenant_hospital' => 'hospital',
     ],
     'marketplace' => [

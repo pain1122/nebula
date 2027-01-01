@@ -17,6 +17,7 @@ interface OverlayCopy {
 }
 
 const overlayCopy: Readonly<Record<ProductLocale, OverlayCopy>> = {
+  ar: { close: "إغلاق" },
   en: { close: "Close" },
   fa: { close: "بستن" },
 };

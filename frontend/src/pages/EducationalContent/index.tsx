@@ -1,4 +1,7 @@
-import { useState } from "react";
+import { articleDirection } from "../../modules/checkupino/content/audience";
+import { useArticleAudience } from "../../modules/checkupino/patientArticles/audienceView";
+import ArticleAudienceSelector from "../PatientArticles/ArticleAudienceSelector";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Container } from "reactstrap";
@@ -37,6 +40,38 @@ const categoryImages: Partial<Record<string, string>> = Object.fromEntries(
     url,
   ]),
 );
+
+const additionalArtwork: Partial<Record<string, string>> = {
+  surgery: "surgery-human-body",
+  "sapiba-edu-wp-category-1": "general",
+  "sapiba-edu-cancer-razavi": "cancer",
+  "sapiba-edu-rhc": "health-check",
+  "sapiba-edu-heart-2": "heart",
+  "sapiba-edu-iranmehr-radiology-care": "diagnostics",
+  "sapiba-edu-plastic-surgery": "cosmetic-surgery",
+  "sapiba-edu-healthday": "healthcare",
+  "sapiba-edu-edu": "book",
+  "sapiba-edu-health-day": "day",
+  "sapiba-edu-stroke": "brain",
+  "sapiba-edu-drnayebi": "doctors-office",
+  "sapiba-edu-drnayebi1": "gastroenterology",
+  "sapiba-edu-drnayebi2": "digestion",
+  "sapiba-edu-drnayebi3": "metabolism",
+  "sapiba-edu-follow-up-of-sick-child": "child-care",
+  "sapiba-edu-pajouh": "doctor-consultation",
+  "sapiba-edu-functional-nutrition": "healthy-lifestyle",
+  "sapiba-edu-sleep-stress-and-the-mind": "psychology",
+  "sapiba-edu-evaluation-before-tirzepatide": "health-check",
+  "sapiba-edu-wp-category-167": "hospital",
+};
+
+const additionalIcons: Partial<Record<string, string>> = {
+  "sapiba-edu-weight-loss": "ri-scales-3-line",
+  "sapiba-edu-physical-activity": "ri-run-line",
+  "sapiba-edu-weight-loss-drugs": "ri-capsule-line",
+  "sapiba-edu-insta": "ri-movie-line",
+  "sapiba-edu-guide-doses-of-tirzepatide": "ri-syringe-line",
+};
 
 const categoryIcons = [
   [/heart|cardio|vascular|blood/, "ri-heart-pulse-line"],
@@ -78,8 +113,8 @@ function CategorySearch({
 function Section() {
   const { pathname } = useLocation();
   const [search, setSearch] = useSearchParams();
-  const { t, i18n } = useTranslation();
-  const language = i18n.resolvedLanguage === "fa" ? "fa" : "en";
+  const { t } = useTranslation();
+  const { language, labelQuery } = useArticleAudience();
   const section = educationSection(pathname.split("/").filter(Boolean).at(-1));
   const categoryId = search.get("category_id") ?? undefined;
   const q = categoryId ? (search.get("q") ?? "") : "";
@@ -91,12 +126,18 @@ function Section() {
       section: section?.key ?? educationSections[0].key,
       categoryId,
       language,
+      ...labelQuery,
       page,
       ...(q ? { q } : {}),
     },
     { skip: invalid || !searchValid, refetchOnMountOrArgChange: true },
   );
   const current = result.currentData;
+  const sectionTitle = section ? t(`education.sections.${section.key}`) : t("education.title");
+  const category = current?.trail.at(-1);
+  useEffect(() => {
+    document.title = category?.label ?? sectionTitle;
+  }, [category?.label, sectionTitle]);
   if (!section || invalid) {
     return (
       <div className="page-content">
@@ -107,14 +148,13 @@ function Section() {
     );
   }
 
-  const sectionTitle = t(`education.sections.${section.key}`);
-  const category = current?.trail.at(-1);
   const parent = current?.trail.at(-2);
 
   return (
     <div className="page-content patient-articles">
       <Container fluid>
         <BreadCrumb title={category?.label ?? sectionTitle} pageTitle={t("education.title")} />
+        <ArticleAudienceSelector onChange={() => setSearch(new URLSearchParams())} />
         {category && (
           <Link className="btn btn-light mb-3" to={educationSectionPath(section.key, parent?.id)}>
             {t("education.backTo", { name: parent?.label ?? sectionTitle })}
@@ -146,39 +186,53 @@ function Section() {
           <>
             {current.children.length > 0 && (
               <ul className="row g-3 list-unstyled mb-4" aria-label={t("education.subcategories")}>
-                {current.children.map((child) => (
-                  <li className="col-6 col-md-4 col-xl-3" key={child.id}>
-                    <Link
-                      className="card h-100 mb-0 text-body text-center"
-                      lang={child.language}
-                      dir={child.language === "fa" ? "rtl" : "ltr"}
-                      to={educationSectionPath(section.key, child.id)}
-                    >
-                      <span className="card-body d-flex flex-column align-items-center justify-content-center gap-2">
-                        {categoryImages[child.slug] ? (
-                          <img
-                            src={categoryImages[child.slug]}
-                            width={56}
-                            height={56}
-                            alt=""
-                            className="object-fit-contain"
-                            loading="lazy"
-                          />
-                        ) : (
-                          <i
-                            className={`${categoryIcons.find(([pattern]) => pattern.test(child.slug))?.[1] ?? section.icon} fs-2 text-primary`}
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span className="fw-medium">{child.label}</span>
-                      </span>
-                    </Link>
-                  </li>
-                ))}
+                {current.children.map((child) => {
+                  const additional = section.key === "additional-topics";
+                  const artwork = additional ? additionalArtwork[child.slug] : undefined;
+                  const image = categoryImages[artwork ? `sapiba-edu-${artwork}` : child.slug];
+                  const icon =
+                    (additional ? additionalIcons[child.slug] : undefined) ??
+                    categoryIcons.find(([pattern]) => pattern.test(child.slug))?.[1] ??
+                    section.icon;
+                  return (
+                    <li className="col-12 col-md-6 col-lg-4 col-xl-3" key={child.id}>
+                      <Link
+                        className="card h-100 mb-0 text-body text-center"
+                        lang={child.language}
+                        dir={articleDirection(child.language)}
+                        to={educationSectionPath(section.key, child.id)}
+                      >
+                        <span className="card-body d-flex flex-column align-items-center justify-content-center gap-2">
+                          <span
+                            className={
+                              additional
+                                ? "avatar-md d-inline-flex align-items-center justify-content-center bg-primary-subtle rounded-3"
+                                : undefined
+                            }
+                          >
+                            {image ? (
+                              <img
+                                src={image}
+                                width={56}
+                                height={56}
+                                alt=""
+                                className="object-fit-contain"
+                                loading="lazy"
+                              />
+                            ) : (
+                              <i className={`${icon} fs-2 text-primary`} aria-hidden="true" />
+                            )}
+                          </span>
+                          <span className="fw-medium">{child.label}</span>
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
               </ul>
             )}
             {current.items.length > 0 && (
-              <div className="row row-cols-2 row-cols-md-4 row-cols-xl-5 g-2 g-lg-3 mb-4">
+              <div className="row row-cols-1 row-cols-md-2 row-cols-lg-3 row-cols-xl-4 g-2 g-lg-3 mb-4">
                 {current.items.map((item) => (
                   <div className="col" key={item.id}>
                     <ArticleCard
@@ -223,8 +277,8 @@ function Section() {
 function Article() {
   const { articleId = "" } = useParams();
   const [search] = useSearchParams();
-  const { t, i18n } = useTranslation();
-  const language = i18n.resolvedLanguage === "fa" ? "fa" : "en";
+  const { t } = useTranslation();
+  const { language, labelQuery } = useArticleAudience();
   const sectionContext = educationSection(search.get("section"));
   const section = sectionContext ?? educationSections[0];
   const category = search.get("category_id") ?? "";
@@ -232,10 +286,13 @@ function Article() {
   const q = articleSearchSchema.safeParse(search.get("q") ?? "");
   const valid = educationPublicId.test(articleId);
   const result = useEducationArticleQuery(
-    { articleId, language, categoryId },
+    { articleId, language, categoryId, ...labelQuery },
     { skip: !valid, refetchOnMountOrArgChange: true },
   );
   const article = result.currentData;
+  useEffect(() => {
+    document.title = article?.title ?? t("education.title");
+  }, [article?.title, t]);
   const hasCategoryContext = !!categoryId && categoryId === article?.related?.category_id;
 
   return (
@@ -245,6 +302,7 @@ function Article() {
           title={t(`education.sections.${section.key}`)}
           pageTitle={t("education.title")}
         />
+        <ArticleAudienceSelector />
         <Link
           className="btn btn-light mb-3"
           to={educationSectionPath(
@@ -264,7 +322,7 @@ function Article() {
               <div className="card-body">
                 <header
                   lang={article.content_language}
-                  dir={article.content_language === "fa" ? "rtl" : "ltr"}
+                  dir={articleDirection(article.content_language)}
                 >
                   <h1 className="h4 mb-3">{article.title}</h1>
                   {article.summary && <p className="text-muted">{article.summary}</p>}

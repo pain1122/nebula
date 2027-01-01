@@ -103,6 +103,9 @@ let assessmentAccess: unknown;
 let healthAnswers: Record<string, string>;
 let hasDoctorReading = false;
 let categoryPages = 1;
+let categoryCount = 1;
+let categoryCards = 1;
+let emptyCategory = false;
 const laterArticle = {
   ...article,
   id: "01k7g3sjhb0000000000000008",
@@ -151,6 +154,9 @@ beforeEach(() => {
   healthAnswers = {};
   hasDoctorReading = false;
   categoryPages = 1;
+  categoryCount = 1;
+  categoryCards = 1;
+  emptyCategory = false;
   identity.roles = ["patient"];
   execute.mockReset().mockImplementation(async (request) => {
     if (request.path === "/api/panel-profile") return reply({ data: profile() });
@@ -167,6 +173,10 @@ beforeEach(() => {
             id: categoryId,
             label: request.query?.language === "fa" ? "دسته واردشده" : "Imported category",
           },
+          ...Array.from({ length: categoryCount - 1 }, (_, index) => ({
+            id: "01k7g3sjhb00000000000000" + String(10 + index),
+            label: "Category " + (index + 2),
+          })),
         ],
         meta: { pagination },
       });
@@ -178,7 +188,17 @@ beforeEach(() => {
             ? []
             : request.query?.category_id && request.query.page === 2
               ? [laterArticle]
-              : [article],
+              : request.query?.category_id
+                ? emptyCategory
+                  ? []
+                  : categoryCards === 1
+                    ? [article]
+                    : Array.from({ length: categoryCards }, (_, index) => ({
+                        ...article,
+                        id: "01k7g3sjhb00000000000000" + String(50 + index),
+                        title: "Preview " + (index + 1),
+                      }))
+                : [article],
         meta: {
           pagination: request.query?.category_id
             ? { ...pagination, current_page: Number(request.query.page), last_page: categoryPages }
@@ -256,7 +276,7 @@ describe("Patient reading dashboard", () => {
         query: expect.objectContaining({ assigned: "1", per_page: 6 }),
       }),
     );
-    expect(screen.queryByRole("heading", { name: "Imported category" })).toBeNull();
+    expect(await screen.findByRole("heading", { name: "Imported category" })).toBeVisible();
   });
 
   it("offers a collapsed answer review even when dated rules have no matches yet", async () => {
@@ -273,7 +293,7 @@ describe("Patient reading dashboard", () => {
       await screen.findByRole("button", { name: en["recommendationRules.reviewAnswers"] }),
     ).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Imported category" })).toBeNull();
+    expect(await screen.findByRole("heading", { name: "Imported category" })).toBeVisible();
     expect(execute.mock.calls.map(([request]) => request.path)).not.toContain(
       "/api/my/health-profile",
     );
@@ -319,7 +339,7 @@ describe("Patient reading dashboard", () => {
     fireEvent.click(confirm);
     const title = await screen.findByRole("heading", { name: matchedReading.title });
     const article = within(title).getByRole("link", { name: matchedReading.title });
-    expect(article).toHaveAttribute("href", `/my/articles/${matchedReading.id}`);
+    expect(article).toHaveAttribute("href", `/my/articles/${matchedReading.id}?recommended=1`);
     expect(execute).toHaveBeenCalledWith(
       expect.objectContaining({
         method: "PUT",
@@ -364,23 +384,23 @@ describe("Patient reading dashboard", () => {
   });
 
   it.each(["en", "fa"] as const)(
-    "shows Erfan guidance above quick access and uses server-matched categories in %s",
+    "shows Erfan guidance and independently loads regular categories in %s",
     async (language) => {
       const copy = language === "fa" ? fa : en;
-      const label = language === "fa" ? "دسته مرتبط" : "Matched category";
+      const label = language === "fa" ? "دسته واردشده" : "Imported category";
       const additional = { id: "01k7g3sjhb0000000000000009", label: "Another matched category" };
       assessmentAdvice = {
         guidance: [adviceNote],
         suggestions: {
           ...matchedRecommendations,
-          categories: [{ id: categoryId, label }, additional],
+          categories: [{ id: categoryId, label: "Matched category" }, additional],
         },
       };
       await view(language);
       await screen.findByRole("heading", {
         name: label,
       });
-      await screen.findByRole("heading", { name: additional.label });
+      expect(screen.queryByRole("heading", { name: additional.label })).toBeNull();
       const nextSteps = await screen.findByRole("region", { name: copy["intake.guidance"] });
       expect(within(nextSteps).getByText(adviceNote.message[language])).toBeVisible();
       expect(nextSteps.nextElementSibling).toContainElement(
@@ -404,28 +424,53 @@ describe("Patient reading dashboard", () => {
           .map(([r]) => r)
           .filter((r) => r.path === "/api/my/articles" && r.query?.category_id)
           .map((r) => r.query?.category_id),
-      ).toEqual([categoryId, additional.id]);
+      ).toEqual([categoryId]);
       expect(
         execute.mock.calls.some(
           ([r]) =>
             r.path.includes("health-profile") ||
             r.path.includes("auth/profile") ||
-            r.path === "/api/my/article-taxonomies" ||
             r.path === "/api/my/recommendations",
         ),
       ).toBe(false);
     },
   );
+  it("never renders cached assessment cards for a different article audience", async () => {
+    vi.stubEnv("VITE_ARTICLE_AUDIENCE_VIEW", "1");
+    sessionStorage.setItem("checkupino.articleAudience.v1", "ar");
+    assessmentAdvice = { guidance: [adviceNote], suggestions: matchedRecommendations };
+    recommendations = { ...matchedRecommendations, items: [{
+      ...matchedRecommendations.items[0],
+      article: { ...matchedReading, title: "Arabic audience recommendation", content_language: "ar" },
+    }] };
+    const prior = execute.getMockImplementation()!;
+    execute.mockImplementation(async (request) => {
+      if (request.path === "/api/my/articles")
+        return reply({ success: true, data: [], meta: { pagination: { ...pagination, total: 0 } } });
+      return prior(request);
+    });
+    try {
+      await view();
+      expect(await screen.findByText("Arabic audience recommendation")).toBeVisible();
+      expect(screen.queryByText("Matched article")).not.toBeInTheDocument();
+      expect(execute.mock.calls.some(([request]) => request.path === "/api/my/recommendations" &&
+        request.query?.language === "ar" && request.query?.label_language === "en")).toBe(true);
+    } finally {
+      sessionStorage.removeItem("checkupino.articleAudience.v1");
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("keeps assessment guidance visible when the latest assessment matches no article rules", async () => {
     assessmentAdvice = { guidance: [adviceNote], suggestions: { state: "no_matches", items: [] } };
     recommendations = matchedRecommendations;
     await view();
     expect(await screen.findByText(adviceNote.message.en)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: en["recommendationRules.forYou"] })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Imported category" })).toBeNull();
+    expect(await screen.findByRole("heading", { name: "Imported category" })).toBeVisible();
     expect(execute.mock.calls.some(([r]) => r.path === "/api/my/recommendations")).toBe(false);
   });
-  it("shows a saved assessment category even when there are no current suggested cards", async () => {
+  it("shows the regular category even when a saved assessment has no current suggested cards", async () => {
     assessmentAdvice = {
       guidance: [],
       suggestions: {
@@ -435,7 +480,7 @@ describe("Patient reading dashboard", () => {
       },
     };
     await view();
-    expect(await screen.findByRole("heading", { name: "Saved category" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Imported category" })).toBeVisible();
     expect(screen.queryByRole("heading", { name: en["recommendationRules.forYou"] })).toBeNull();
   });
   it.each(["en", "fa"] as const)(
@@ -457,23 +502,57 @@ describe("Patient reading dashboard", () => {
       ).toBeNull();
     },
   );
-  it("loads additional category articles without replacing the existing slider or filtering by recommendation", async () => {
-    recommendations = matchedRecommendations;
+  it("shows six-item category previews, with a filtered archive and article detail links", async () => {
     categoryPages = 2;
     await view();
     const heading = await screen.findByRole("heading", { name: "Imported category" });
     const category = within(heading.closest(".card")!);
     expect(await category.findByRole("heading", { name: article.title })).toBeVisible();
-    expect(category.queryByRole("heading", { name: laterArticle.title })).toBeNull();
-    fireEvent.click(category.getByRole("button", { name: en["patientArticles.moreArticles"] }));
-    expect(await category.findByRole("heading", { name: laterArticle.title })).toBeVisible();
-    expect(category.getByRole("heading", { name: article.title })).toBeVisible();
+    expect(category.getByRole("link", { name: en["dashboard.viewAll"] })).toHaveAttribute(
+      "href",
+      `/my/articles?category_id=${categoryId}`,
+    );
+    expect(category.getAllByRole("link", { name: article.title })).toHaveLength(2);
+    for (const link of category.getAllByRole("link", { name: article.title })) {
+      expect(link).toHaveAttribute("href", `/my/articles/${articleId}?category_id=${categoryId}`);
+    }
     expect(category.queryByRole("button", { name: en["patientArticles.moreArticles"] })).toBeNull();
     expect(
       execute.mock.calls
         .filter(([r]) => r.path === "/api/my/articles" && r.query?.category_id)
-        .map(([r]) => r.query?.page),
-    ).toEqual([1, 2]);
+        .map(([r]) => r.query),
+    ).toEqual([expect.objectContaining({ page: 1, per_page: 6, category_id: categoryId })]);
+  });
+
+  it("caps a populated category at six cards and hides an empty category", async () => {
+    categoryCards = 8;
+    await view();
+    const category = within(
+      (await screen.findByRole("heading", { name: "Imported category" })).closest(".card")!,
+    );
+    expect(await category.findByRole("heading", { name: "Preview 6" })).toBeVisible();
+    expect(category.queryByRole("heading", { name: "Preview 7" })).toBeNull();
+  });
+  it("omits a category after its empty preview response", async () => {
+    emptyCategory = true;
+    await view();
+    await waitFor(() => expect(execute.mock.calls.some(([r]) => r.query?.category_id)).toBe(true));
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "Imported category" })).toBeNull(),
+    );
+  });
+  it("loads category requests in bounded batches only after requesting more", async () => {
+    categoryCount = 10;
+    await view();
+    await screen.findByRole("heading", { name: "Category 6" });
+    const calls = () =>
+      execute.mock.calls.filter(([r]) => r.path === "/api/my/articles" && r.query?.category_id);
+    expect(calls()).toHaveLength(6);
+    expect(screen.queryByRole("heading", { name: "Category 7" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: en["patientArticles.moreCategories"] }));
+    await screen.findByRole("heading", { name: "Category 10" });
+    expect(calls()).toHaveLength(10);
+    expect(screen.queryByRole("button", { name: en["patientArticles.moreCategories"] })).toBeNull();
   });
   it("saves and removes through absolute ordinary writes and refreshes the saved slider", async () => {
     recommendations = matchedRecommendations;

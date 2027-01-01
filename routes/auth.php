@@ -15,6 +15,11 @@ use Illuminate\Support\Facades\Route;
 Route::post('api/auth/patient-access', PatientAccessController::class)
     ->middleware('throttle:12,1,patient-access');
 
+// Short patient links always use an OTP, not the legacy endpoint.
+Route::post('api/auth/patient-access/otp/request', [\App\Http\Controllers\Auth\PatientAccessOtpController::class, 'requestOtp'])
+    ->middleware('throttle:12,1,patient-otp-request');
+Route::post('api/auth/patient-access/otp/verify', [\App\Http\Controllers\Auth\PatientAccessOtpController::class, 'verifyOtp'])
+    ->middleware('throttle:30,1,patient-otp-verify');
 Route::middleware('guest')->group(function () {
     Route::get('register', [RegisteredUserController::class, 'create'])
         ->name('register');

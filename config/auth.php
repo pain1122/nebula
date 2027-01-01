@@ -122,6 +122,13 @@ return [
     'patient_access' => [
         'enabled' => env('PATIENT_ACCESS_ENABLED', false),
         'panel_origin' => env('PATIENT_ACCESS_PANEL_ORIGIN', env('APP_URL')),
+        'short_links_enabled' => env('PATIENT_ACCESS_SHORT_LINKS_ENABLED', false),
+        'sms_hourly_cap' => (int) env('PATIENT_ACCESS_SMS_HOURLY_CAP', 100),
+        'fara_payamak' => [
+            'username' => env('FARA_PAYAMAK_USERNAME'),
+            'api_key' => env('FARA_PAYAMAK_API_KEY'),
+            'body_id' => env('FARA_PAYAMAK_OTP_BODY_ID'),
+        ],
     ],
 
 ];

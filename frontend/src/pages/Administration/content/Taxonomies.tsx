@@ -1,3 +1,4 @@
+import { normalizeProductLocale } from "../../../modules/checkupino/preferences/localization";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Card, CardBody, CardHeader, TabContent, TabPane } from "reactstrap";
@@ -210,6 +211,7 @@ function TermEditor({
             <Card className="border shadow-none">
               <CardHeader>
                 <LanguageTabs
+                  languages={["en", "fa"]}
                   id="article-term-content"
                   active={termLanguage}
                   onChange={setTermLanguage}
@@ -309,7 +311,7 @@ function TermHistory({
   readonly onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const lang = i18n.resolvedLanguage === "fa" ? "fa" : "en";
+  const lang = normalizeProductLocale(i18n.resolvedLanguage);
   const [page, setPage] = useState(1);
   const result = useContent(
     `/api/admin/article-taxonomies/${term.id}/versions`,
@@ -325,7 +327,8 @@ function TermHistory({
     <Card data-term-history>
       <CardHeader className="d-flex align-items-center flex-wrap gap-2">
         <h5 className="card-title mb-0 flex-grow-1">
-          {t("content.history")}: <bdi>{localizedText(term.labels, lang)}</bdi>
+          {t("content.history")}:{" "}
+          <bdi>{localizedText(term.display_labels ?? term.labels, lang)}</bdi>
         </h5>
         <button type="button" className="btn btn-light" onClick={onClose}>
           {t("content.close")}
@@ -352,7 +355,7 @@ function TermHistory({
                 <tr key={v.version_id}>
                   <td>{v.version}</td>
                   <td>
-                    <bdi>{localizedText(v.labels, lang)}</bdi>
+                    <bdi>{localizedText(v.display_labels ?? v.labels, lang)}</bdi>
                   </td>
                   <td>{t(v.is_active ? "content.active" : "content.inactive")}</td>
                   <td>
@@ -373,7 +376,7 @@ function TermHistory({
 }
 function TaxonomySession() {
   const { t, i18n } = useTranslation();
-  const lang = i18n.resolvedLanguage === "fa" ? "fa" : "en";
+  const lang = normalizeProductLocale(i18n.resolvedLanguage);
   const [kind, setKind] = useState<"category" | "tag">("category");
   const [search, setSearch] = useState("");
   const [active, setActive] = useState("all");
@@ -492,7 +495,7 @@ function TaxonomySession() {
                 {result.data?.data.map((term) => (
                   <tr key={term.id}>
                     <td>
-                      <bdi>{localizedText(term.labels, lang)}</bdi>
+                      <bdi>{localizedText(term.display_labels ?? term.labels, lang)}</bdi>
                     </td>
                     <td>
                       <bdi>{term.slug}</bdi>

@@ -10,7 +10,7 @@ import {
   normalizeProductLocale,
 } from "../../modules/checkupino/preferences/localization";
 
-const LanguageDropdown = () => {
+const LanguageDropdown = ({ guest = false }: { guest?: boolean }) => {
   // Declare a new state variable, which we'll call "menu"
   const [selectedLang, setSelectedLang] = useState<ProductLocale>(() =>
     normalizeProductLocale(i18n.resolvedLanguage || i18n.language),
@@ -40,11 +40,12 @@ const LanguageDropdown = () => {
       <Dropdown
         isOpen={isLanguageDropdown}
         toggle={toggleLanguageDropdown}
-        className="ms-1 topbar-head-dropdown header-item"
+        className={guest ? "topbar-head-dropdown" : "ms-1 topbar-head-dropdown header-item"}
       >
         <DropdownToggle
+          data-panel-language
           aria-label={i18n.t("product.language.choose")}
-          className="btn btn-icon btn-topbar btn-ghost-secondary rounded-circle"
+          className={guest ? "btn btn-light rounded-circle" : "btn btn-icon btn-topbar btn-ghost-secondary rounded-circle"}
           tag="button"
         >
           <span aria-hidden="true" className="small fw-semibold" dir="ltr">
@@ -56,6 +57,8 @@ const LanguageDropdown = () => {
             ([locale, language]) => (
               <DropdownItem
                 key={locale}
+                lang={locale}
+                data-panel-locale={locale}
                 onClick={() => changeLanguageAction(locale)}
                 className={`notify-item ${selectedLang === locale ? "active" : "none"}`}
               >

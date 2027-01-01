@@ -8,11 +8,74 @@ import {
   normalizeProductLocale,
   formatProductNumber,
 } from "../../modules/checkupino/preferences/localization";
-import PatientQuestionnaire from "./PatientQuestionnaire";
-import PatientIntake, { PatientIntakeList } from "./PatientIntake";
+import PatientQuestionnaire, { PatientQuestionnairePreview } from "./PatientQuestionnaire";
+import PatientIntake, { IntakeQuestions, PatientIntakeList } from "./PatientIntake";
 import QuestionnaireHistory from "./QuestionnaireHistory";
+import { useShellAuth } from "../../Layouts/ShellAuthContext";
+import { adminCapabilitiesFor } from "../../modules/checkupino/auth/capabilities";
+import { usePreviewTab } from "../../modules/checkupino/preview/previewTab";
+import { isQuestionnairePreviewPayload } from "../../modules/checkupino/preview/questionnairePreview";
+
+function QuestionnairePreviewPage({
+  nonce,
+  owner,
+}: {
+  readonly nonce: string | null;
+  readonly owner?: string;
+}) {
+  const { t } = useTranslation();
+  const result = usePreviewTab(
+    nonce,
+    "questionnaire",
+    !!owner,
+    isQuestionnairePreviewPayload,
+    owner,
+  );
+  return (
+    <div className="page-content">
+      <Container fluid>
+        <p className="alert alert-info">{t("content.patientViewPreviewHint")}</p>
+        {result.error ? (
+          <p className="alert alert-warning" role="alert">
+            {t("adminManage.unavailable")}
+          </p>
+        ) : !result.data ? (
+          <output className="d-block">{t("adminManage.loading")}</output>
+        ) : result.data.type === "scored" ? (
+          <PatientQuestionnairePreview definition={result.data.definition} />
+        ) : (
+          <>
+            <h2 className="h4">{result.data.title}</h2>
+            <IntakeQuestions
+              definition={result.data.definition}
+              prefill={{}}
+              disabled={false}
+              preview
+              onComplete={() => undefined}
+            />
+          </>
+        )}
+      </Container>
+    </div>
+  );
+}
 
 export default function QuestionnaireWorkspace() {
+  const [search] = useSearchParams();
+  const { userProfile } = useShellAuth();
+  const { t } = useTranslation();
+  if (search.has("preview")) {
+    const owner = adminCapabilitiesFor(userProfile).manageQuestionnaires
+      ? userProfile?.public_id
+      : undefined;
+    return <QuestionnairePreviewPage nonce={search.get("preview")} owner={owner} />;
+  }
+  if (!userProfile?.roles.includes("patient"))
+    return <p role="alert">{t("adminReservations.denied")}</p>;
+  return <PatientQuestionnaireWorkspace />;
+}
+
+function PatientQuestionnaireWorkspace() {
   const { t, i18n } = useTranslation();
   const [search, setSearch] = useSearchParams();
   const [page, setPage] = useState(1);

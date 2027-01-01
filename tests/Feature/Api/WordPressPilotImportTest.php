@@ -382,6 +382,116 @@ class WordPressPilotImportTest extends TestCase
         $this->assertDatabaseHas('articles', ['public_id' => $before['id'], 'published_version' => null]);
     }
 
+    public function test_receipt_requires_an_explicit_reworked_version_and_does_not_transfer(): void
+    {
+        $actor = $this->signIn();
+        $package = $this->package($actor);
+        $this->importTerm($package);
+        $article = $this->importArticle($package);
+        $url = self::ARTICLES.'/'.$article['id'];
+        $binding = DB::table('article_import_bindings')->where('kind', 'post')->first();
+        $original = DB::table('article_versions')->where('article_id', $binding->article_id)->first();
+        $context = $this->getJson($url.'/write-context')->assertOk()->json('data');
+        $hold = $context['import_publication_hold'];
+        $this->assertTrue($hold['reconcilable']);
+        $this->assertSame(['unconverted_source_shortcodes', 'inline_media_not_admitted'], $hold['codes']);
+        $this->assertMatchesRegularExpression('/\A[a-f0-9]{64}\z/', $hold['digest']);
+        $payload = ['slug' => $article['slug'], 'translations' => $article['working']['translations'],
+            'taxonomy' => array_map(fn ($term) => ['id' => $term['id'], 'kind' => $term['kind']], $article['working']['taxonomy']),
+            'health_references' => $article['working']['health_references'], 'source_links' => $article['working']['source_links']];
+        $baseline = $this->fingerprint();
+        $this->putJson($url, $payload + ['expected_revision' => $context['revision'], 'intent' => 'publish',
+            'import_holds_reconciled' => true])->assertConflict();
+        $this->assertSame($baseline, $this->fingerprint());
+        $this->putJson($url, $payload + ['expected_revision' => $context['revision'], 'intent' => 'draft',
+            'import_holds_reconciled' => true])->assertUnprocessable();
+        $this->putJson($url, $payload + ['expected_revision' => $context['revision'], 'intent' => 'publish',
+            'import_holds_reconciled' => 'true'])->assertUnprocessable();
+        $payload['translations']['fa']['body_html'] = '<p>Reworked source content.</p>';
+        $draft = $this->putJson($url, $payload + ['expected_revision' => $context['revision'], 'intent' => 'draft'])->assertOk()->json('data');
+        $this->assertSame(2, $draft['working']['version']);
+        $context = $this->getJson($url.'/write-context')->assertOk()->json('data');
+        $before = $this->fingerprint();
+        $this->putJson($url, $payload + ['expected_revision' => $context['revision'], 'intent' => 'publish'])->assertConflict();
+        $this->assertSame($before, $this->fingerprint());
+        $published = $this->putJson($url, $payload + ['expected_revision' => $context['revision'], 'intent' => 'publish',
+            'import_holds_reconciled' => true, 'reason' => 'Resolved each original import hold.'])->assertOk()->json('data');
+        $this->assertSame('published', $published['working_state']);
+        $this->assertSame(2, $published['published']['version']);
+        $this->assertEquals($binding, DB::table('article_import_bindings')->find($binding->id));
+        $this->assertEquals($original, DB::table('article_versions')->find($original->id));
+        $receipt = AuditEvent::query()->where('action', 'admin.article.import_hold_reconciled')->sole();
+        $this->assertSame($actor->id, $receipt->actor_user_id);
+        $this->assertSame($actor->public_id, $receipt->actor_public_id);
+        $this->assertSame('Resolved each original import hold.', $receipt->reason);
+        $this->assertSame($hold['digest'], $receipt->after['binding_digest']);
+        $this->assertSame($binding->target_content_hash, $receipt->after['original_hash']);
+        $this->assertSame($published['working']['id'], $receipt->after['version_id']);
+        $this->assertSame($published['working']['content_hash'], $receipt->after['content_hash']);
+        $this->assertSame($hold['codes'], $receipt->after['holds']);
+        $this->assertFalse(ArticleImport::publicationHeld((int) $binding->article_id, $published));
+        $payload['translations']['fa']['body_html'] = '<p>Another version.</p>';
+        $context = $this->getJson($url.'/write-context')->assertOk()->json('data');
+        $newDraft = $this->putJson($url, $payload + ['expected_revision' => $context['revision'], 'intent' => 'draft'])->assertOk()->json('data');
+        $this->assertTrue(ArticleImport::publicationHeld((int) $binding->article_id, $newDraft));
+        $context = $this->getJson($url.'/write-context')->assertOk()->json('data');
+        $before = $this->fingerprint();
+        $this->putJson($url, $payload + ['expected_revision' => $context['revision'], 'intent' => 'publish'])->assertConflict();
+        $this->assertSame($before, $this->fingerprint());
+        $this->assertSame(1, AuditEvent::query()->where('action', 'admin.article.import_hold_reconciled')->count());
+    }
+
+    public function test_reconciled_schedule_uses_the_same_gate_and_failed_arming_rolls_back_receipt(): void
+    {
+        $this->travelTo(\Carbon\CarbonImmutable::parse('2026-11-20T08:00:00Z'));
+        $actor = $this->signIn();
+        config(['article_content.presentation_enabled' => true, 'article_content.scheduling_enabled' => true, 'article_content.publisher_enabled' => true]);
+        $package = $this->package($actor);
+        $this->importTerm($package);
+        $article = $this->importArticle($package);
+        $url = self::ARTICLES.'/'.$article['id'];
+        $binding = DB::table('article_import_bindings')->where('kind', 'post')->first();
+        $context = $this->getJson($url.'/write-context')->assertOk()->json('data');
+        app(ArticleDuePublisher::class)->tick(); // The actual dedicated publisher must advertise readiness.
+        $payload = ['slug' => $article['slug'], 'translations' => ['fa' => ['title' => 'Reviewed article',
+            'body_html' => '<p>Reconciled content.</p>', 'seo' => []]],
+            'intent' => 'schedule', 'import_holds_reconciled' => true, 'expected_revision' => $context['revision'],
+            'presentation' => ['publication' => ['local_time' => '2026-11-19T12:00', 'timezone' => 'Asia/Tehran']]];
+        $before = $this->fingerprint();
+        $this->putJson($url, $payload)->assertConflict();
+        $this->assertSame($before, $this->fingerprint());
+        $payload['presentation']['publication']['local_time'] = '2026-11-21T12:00';
+        $scheduled = $this->putJson($url, $payload)->assertOk()->json('data');
+        $this->assertSame('armed', $scheduled['schedule']['status']);
+        $this->assertSame(1, AuditEvent::query()->where('action', 'admin.article.import_hold_reconciled')->count());
+        $this->assertEquals($binding, DB::table('article_import_bindings')->find($binding->id));
+        $this->travelTo(new \DateTimeImmutable($scheduled['working']['presentation']['publication']['publish_at']));
+        $this->assertSame(['published' => 1, 'blocked' => 0, 'skipped' => 0], app(ArticleDuePublisher::class)->tick());
+        $this->assertDatabaseHas('articles', ['public_id' => $article['id'], 'published_version' => $scheduled['working']['version']]);
+        $this->assertEquals($binding, DB::table('article_import_bindings')->find($binding->id));
+    }
+
+    public function test_duplicate_or_unknown_import_flags_remain_held_with_display_safe_context(): void
+    {
+        $actor = $this->signIn();
+        $package = $this->package($actor);
+        $this->importTerm($package);
+        $article = $this->importArticle($package);
+        $url = self::ARTICLES.'/'.$article['id'];
+        $binding = DB::table('article_import_bindings')->where('kind', 'post')->first();
+        // Synthetic fixture of a malformed retained binding. Never a production update.
+        DB::table('article_import_bindings')->where('id', $binding->id)->update([
+            'publication_holds' => json_encode(['unsupported_source_elements', 'unsupported_source_elements', 'unknown_future_flag'])]);
+        $context = $this->getJson($url.'/write-context')->assertOk()->json('data');
+        $this->assertFalse($context['import_publication_hold']['reconcilable']);
+        $this->assertSame(['unsupported_source_elements'], $context['import_publication_hold']['codes']);
+        $before = $this->fingerprint();
+        $this->putJson($url, ['slug' => $article['slug'], 'translations' => ['fa' => ['title' => 'Reviewed',
+            'body_html' => '<p>New body.</p>', 'seo' => []]], 'expected_revision' => $context['revision'],
+            'intent' => 'publish', 'import_holds_reconciled' => true])->assertConflict();
+        $this->assertSame($before, $this->fingerprint());
+    }
+
     private function editorial(string $url, string $action, ?string $blocker = null)
     {
         $context = $this->getJson($url.'/action-context?action='.$action)->assertOk()->json('data');

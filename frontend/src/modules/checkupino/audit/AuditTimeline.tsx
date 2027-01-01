@@ -24,6 +24,16 @@ interface AuditCopy {
 }
 
 const auditCopy: Readonly<Record<ProductLocale, AuditCopy>> = {
+  ar: {
+    actor: "منفّذ الإجراء",
+    empty: "لا توجد أحداث مصرح بعرضها.",
+    failed: "فشل",
+    reason: "السبب",
+    succeeded: "نجح",
+    systemActor: "النظام",
+    title: "سجل الأحداث",
+    unknownTime: "وقت غير معروف",
+  },
   en: {
     actor: "Actor",
     empty: "No authorized events are available.",

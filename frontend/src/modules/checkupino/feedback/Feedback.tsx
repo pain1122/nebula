@@ -15,6 +15,16 @@ interface LocalizedFeedbackCopy {
 }
 
 const feedbackCopy: Readonly<Record<ProductLocale, LocalizedFeedbackCopy>> = {
+  ar: {
+    emptyDescription: "لا توجد عناصر للعرض.",
+    emptyTitle: "لم يتم العثور على نتائج",
+    errorCode: "رمز الخطأ",
+    httpStatus: "حالة HTTP",
+    loading: "جارٍ التحميل…",
+    requestId: "معرّف التتبع",
+    retry: "إعادة المحاولة",
+    retryAfter: "الوقت المقترح لإعادة المحاولة",
+  },
   en: {
     emptyDescription: "No items are available to display.",
     emptyTitle: "Nothing found",

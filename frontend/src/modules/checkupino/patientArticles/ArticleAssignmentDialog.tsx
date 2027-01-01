@@ -1,22 +1,42 @@
+import {
+  articleLanguages,
+  articleDirection,
+  isArticleLanguage,
+  type ArticleLanguage,
+} from "../content/audience";
+import { articleAudienceViewEnabled } from "./audienceView";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ErrorState, LoadingState } from "../../modules/checkupino/feedback";
-import { Dialog } from "../../modules/checkupino/overlays";
+import { ErrorState, LoadingState } from "../feedback";
+import { Dialog } from "../overlays";
 import {
-  useDoctorArticleAssignmentsQuery,
-  useSetDoctorArticleAssignmentMutation,
-} from "../../modules/checkupino/patientArticles/api";
-import { normalizeProductLocale } from "../../modules/checkupino/preferences/localization";
+  onboardingArticleLimit,
+  useArticleAssignmentOptionsQuery,
+  useSetArticleAssignmentMutation,
+  type ArticleAssignmentOption,
+  type ArticleAssignmentTarget,
+} from "./api";
+import { bilingualSourceLocale, normalizeProductLocale } from "../preferences/localization";
+
+type DialogTarget =
+  | Exclude<ArticleAssignmentTarget, { kind: "draft" }>
+  | {
+      kind: "draft";
+      selected: readonly ArticleAssignmentOption[];
+      onChange: (selection: ArticleAssignmentOption[]) => void;
+    };
 
 interface Props {
-  readonly reservationId: string;
-  readonly patientName: string;
+  readonly target: DialogTarget;
+  readonly patientName?: string;
   readonly onClose: () => void;
 }
 
-export default function DoctorArticleAssignments({ reservationId, patientName, onClose }: Props) {
+export function ArticleAssignmentDialog({ target, patientName, onClose }: Props) {
   const { t, i18n } = useTranslation();
   const locale = normalizeProductLocale(i18n.resolvedLanguage);
+  const [audienceChoice, setAudienceChoice] = useState<ArticleLanguage>(locale);
+  const language = articleAudienceViewEnabled() ? audienceChoice : bilingualSourceLocale(locale);
   const searchId = useId();
   const searchInput = useRef<HTMLInputElement>(null);
   const active = useRef<{ abort(): void } | null>(null);
@@ -26,12 +46,23 @@ export default function DoctorArticleAssignments({ reservationId, patientName, o
   const [assignedOnly, setAssignedOnly] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
-  const options = useDoctorArticleAssignmentsQuery(
-    { reservationId, language: locale, page, q, assigned: assignedOnly ? "1" : undefined },
-    { refetchOnMountOrArgChange: true, refetchOnFocus: true },
+  const draft = target.kind === "draft" ? target : null;
+  const selectedOnly = draft !== null && assignedOnly;
+  const options = useArticleAssignmentOptionsQuery(
+    {
+      target: draft ? { kind: "draft" } : target,
+      language,
+      page,
+      q,
+      assigned: assignedOnly && !draft ? "1" : undefined,
+    },
+    { skip: selectedOnly, refetchOnMountOrArgChange: true, refetchOnFocus: true },
   );
-  const [save] = useSetDoctorArticleAssignmentMutation();
-  const results = options.isError ? undefined : options.currentData;
+  const [save] = useSetArticleAssignmentMutation();
+  const results = selectedOnly || options.isError ? undefined : options.currentData;
+  const items = selectedOnly ? draft.selected : results?.items;
+  const assigned = (item: ArticleAssignmentOption) =>
+    draft ? draft.selected.some((selected) => selected.id === item.id) : item.assigned;
 
   useEffect(
     () => () => {
@@ -42,11 +73,19 @@ export default function DoctorArticleAssignments({ reservationId, patientName, o
     [],
   );
 
-  const update = async (articleId: string, assigned: boolean) => {
+  const update = async (item: ArticleAssignmentOption) => {
+    if (target.kind === "draft") {
+      if (assigned(item)) {
+        target.onChange(target.selected.filter((selected) => selected.id !== item.id));
+      } else if (target.selected.length < onboardingArticleLimit) {
+        target.onChange([...target.selected, item]);
+      }
+      return;
+    }
     if (active.current || options.isError || options.isFetching) return;
     setFailed(false);
     setSaving(true);
-    const request = save({ reservationId, articleId, assigned });
+    const request = save({ target, articleId: item.id, assigned: !item.assigned });
     active.current = request;
     try {
       await request.unwrap();
@@ -88,6 +127,32 @@ export default function DoctorArticleAssignments({ reservationId, patientName, o
         }}
       >
         <fieldset disabled={saving}>
+          {articleAudienceViewEnabled() && (
+            <div className="mb-3">
+              <label className="form-label" htmlFor={searchId + "-audience"}>
+                {t("patientArticles.audience")}
+              </label>
+              <select
+                className="form-select"
+                id={searchId + "-audience"}
+                value={language}
+                onChange={(event) => {
+                  if (isArticleLanguage(event.target.value)) {
+                    setAudienceChoice(event.target.value);
+                    setPage(1);
+                    setSearch("");
+                    setQuery("");
+                  }
+                }}
+              >
+                {articleLanguages.map((value) => (
+                  <option key={value} value={value}>
+                    {t(`patientArticles.language.${value}`)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <label className="form-label" htmlFor={searchId}>
             {t("patientArticles.search")}
           </label>
@@ -98,10 +163,11 @@ export default function DoctorArticleAssignments({ reservationId, patientName, o
               id={searchId}
               type="search"
               maxLength={120}
+              disabled={selectedOnly}
               value={search}
               onChange={(event) => setSearch(event.currentTarget.value)}
             />
-            <button className="btn btn-primary" type="submit">
+            <button className="btn btn-primary" type="submit" disabled={selectedOnly}>
               {t("patientArticles.search")}
             </button>
           </div>
@@ -128,42 +194,52 @@ export default function DoctorArticleAssignments({ reservationId, patientName, o
       {options.error && (
         <ErrorState locale={locale} error={options.error} onRetry={() => void options.refetch()} />
       )}
-      {results && (
+      {draft && draft.selected.length === onboardingArticleLimit && (
+        <output className="d-block">
+          {t("articleAssignments.selectionLimit", { count: onboardingArticleLimit })}
+        </output>
+      )}
+      {items && (
         <>
-          {!options.isFetching && results.items.length === 0 && (
+          {!options.isFetching && items.length === 0 && (
             <p className="text-muted">{t("patientArticles.noResults")}</p>
           )}
           <ul className="list-group list-group-flush">
-            {results.items.map((item) => (
+            {items.map((item) => (
               <li
                 className="list-group-item d-flex align-items-center justify-content-between gap-2 px-0"
                 key={item.id}
               >
                 <div>
-                  <span
-                    lang={item.content_language}
-                    dir={item.content_language === "fa" ? "rtl" : "ltr"}
-                  >
+                  <span lang={item.content_language} dir={articleDirection(item.content_language)}>
                     {item.title}
                   </span>
-                  {item.assigned && (
+                  {assigned(item) && (
                     <span className="badge bg-success-subtle text-success ms-2">
-                      {t("articleAssignments.recommended")}
+                      {t(draft ? "articleAssignments.selected" : "articleAssignments.recommended")}
                     </span>
                   )}
                 </div>
                 <button
-                  className={item.assigned ? "btn btn-light btn-sm" : "btn btn-soft-primary btn-sm"}
+                  className={
+                    assigned(item) ? "btn btn-light btn-sm" : "btn btn-soft-primary btn-sm"
+                  }
                   type="button"
-                  disabled={saving || options.isFetching}
-                  onClick={() => void update(item.id, !item.assigned)}
+                  disabled={
+                    saving ||
+                    options.isFetching ||
+                    Boolean(
+                      draft && draft.selected.length >= onboardingArticleLimit && !assigned(item),
+                    )
+                  }
+                  onClick={() => void update(item)}
                 >
-                  {t(item.assigned ? "articleAssignments.remove" : "articleAssignments.add")}
+                  {t(assigned(item) ? "articleAssignments.remove" : "articleAssignments.add")}
                 </button>
               </li>
             ))}
           </ul>
-          {(page > 1 || results.pagination.last_page > 1) && (
+          {results && (page > 1 || results.pagination.last_page > 1) && (
             <div className="d-flex gap-2 mt-3">
               <button
                 className="btn btn-light btn-sm"

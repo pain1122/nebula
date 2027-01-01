@@ -22,7 +22,235 @@ import type {
 import {
   formatProductNumber,
   normalizeProductLocale,
+  type ProductLocale,
 } from "../../modules/checkupino/preferences/localization";
+
+function QuestionnaireIntro({
+  definition,
+  display,
+}: {
+  readonly definition: QuestionnaireDefinition;
+  readonly display: (text: string) => string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <div className="bg-primary-subtle rounded p-4 mb-4">
+        <span className="avatar-sm mb-3 d-block">
+          <span className="avatar-title rounded-circle bg-primary fs-2">
+            <i className="ri-heart-pulse-line" />
+          </span>
+        </span>
+        <h1 className="h4">{display(definition.title)}</h1>
+        <p className="text-muted mb-0">{t("questionnaire.formIntro")}</p>
+      </div>
+      <p>{display(questionnaireText(definition.content_html))}</p>
+    </>
+  );
+}
+
+function QuestionnaireResultHint() {
+  const { t } = useTranslation();
+  return (
+    <Card className="bg-success-subtle">
+      <CardBody className="p-4">
+        <i className="ri-shield-check-line display-4 text-success" />
+        <h2 className="h5 mt-3">{t("questionnaire.aboutResult")}</h2>
+        <p className="text-muted mb-0">{t("questionnaire.resultHint")}</p>
+      </CardBody>
+    </Card>
+  );
+}
+
+function QuestionnaireFields({
+  definition,
+  display,
+  locale,
+  selected,
+  name,
+  phone,
+  disabled,
+  busy,
+  sending,
+  onNameChange,
+  onPhoneChange,
+  onChoice,
+  onSubmit,
+  preview = false,
+}: {
+  readonly definition: QuestionnaireDefinition;
+  readonly display: (text: string) => string;
+  readonly locale: ProductLocale;
+  readonly selected: Readonly<Record<number, number>>;
+  readonly name: string;
+  readonly phone: string;
+  readonly disabled: boolean;
+  readonly busy: boolean;
+  readonly sending: boolean;
+  readonly onNameChange: (value: string) => void;
+  readonly onPhoneChange: (value: string) => void;
+  readonly onChoice: (questionId: number, choiceId: number) => void;
+  readonly onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  readonly preview?: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!preview) onSubmit(event);
+      }}
+    >
+      <fieldset disabled={disabled}>
+        <div className="mb-3">
+          <Label htmlFor="questionnaire-name">{t("questionnaire.name")}</Label>
+          <Input
+            id="questionnaire-name"
+            required
+            maxLength={255}
+            autoComplete={preview ? "off" : "name"}
+            readOnly={preview}
+            value={name}
+            onChange={(event) => onNameChange(event.target.value)}
+          />
+        </div>
+        <div className="mb-3">
+          <Label htmlFor="questionnaire-phone">{t("questionnaire.phone")}</Label>
+          <Input
+            id="questionnaire-phone"
+            type="tel"
+            dir="ltr"
+            required
+            maxLength={30}
+            autoComplete={preview ? "off" : "tel"}
+            readOnly={preview}
+            value={phone}
+            onChange={(event) => onPhoneChange(event.target.value)}
+          />
+        </div>
+        <div className="mb-4">
+          <p className="small text-muted">
+            {t("questionnaire.progress", {
+              answered: formatProductNumber(Object.keys(selected).length, locale),
+              total: formatProductNumber(definition.questions.length, locale),
+            })}
+          </p>
+          <progress
+            className="visually-hidden"
+            aria-label={t("questionnaire.yourResponses")}
+            value={Object.keys(selected).length}
+            max={definition.questions.length}
+          />
+          <div className="progress" aria-hidden="true">
+            <div
+              className="progress-bar bg-success"
+              style={{
+                width:
+                  (definition.questions.length
+                    ? (Object.keys(selected).length / definition.questions.length) * 100
+                    : 0) + "%",
+              }}
+            />
+          </div>
+        </div>
+        {definition.questions.map((question, index) => (
+          <fieldset className="border rounded p-3 mb-4" key={question.id}>
+            <legend className="fs-14 fw-semibold float-none w-auto px-2">
+              <span className="badge bg-primary-subtle text-primary me-2">
+                {formatProductNumber(index + 1, locale)}
+              </span>
+              {display(question.text)}
+            </legend>
+            {question.choices.map((choice) => (
+              <div
+                className={
+                  "form-check border rounded p-3 ps-5 mb-2 " +
+                  (selected[question.id] === choice.id ? "border-primary bg-primary-subtle" : "")
+                }
+                key={choice.id}
+              >
+                <Input
+                  className="form-check-input"
+                  type="radio"
+                  required
+                  id={`questionnaire-choice-${choice.id}`}
+                  name={`questionnaire-question-${question.id}`}
+                  checked={selected[question.id] === choice.id}
+                  onChange={() => onChoice(question.id, choice.id)}
+                />
+                <Label className="form-check-label" htmlFor={`questionnaire-choice-${choice.id}`}>
+                  {display(choice.text)}
+                </Label>
+              </div>
+            ))}
+          </fieldset>
+        ))}
+        <Button color="primary" type="submit" disabled={preview}>
+          {t("questionnaire.submit")}
+        </Button>
+      </fieldset>
+      {busy && (
+        <LoadingState
+          locale={locale}
+          label={t(sending ? "questionnaire.sending" : "questionnaire.checking")}
+        />
+      )}
+    </form>
+  );
+}
+
+/** Local, unsaved preview of the actual patient form. No patient reads, storage, or submission hooks. */
+export function PatientQuestionnairePreview({
+  definition,
+}: {
+  readonly definition: QuestionnaireDefinition;
+}) {
+  const { t, i18n } = useTranslation();
+  const locale = normalizeProductLocale(i18n.resolvedLanguage);
+  const [selected, setSelected] = useState<Record<number, number>>({});
+  const display = (text: string) => {
+    const key = demoTranslationKey(definition, text);
+    return locale === "fa" && key ? t(key) : text;
+  };
+  return (
+    <Row>
+      <Col xl={8}>
+        <Card>
+          <CardHeader>
+            <h5 className="card-title mb-0">{t("questionnaire.title")}</h5>
+          </CardHeader>
+          <CardBody>
+            <QuestionnaireIntro definition={definition} display={display} />
+            <QuestionnaireFields
+              definition={definition}
+              display={display}
+              locale={locale}
+              selected={selected}
+              name=""
+              phone=""
+              disabled={false}
+              busy={false}
+              sending={false}
+              onNameChange={() => undefined}
+              onPhoneChange={() => undefined}
+              onChoice={(questionId, choiceId) =>
+                setSelected((previous) => ({
+                  ...previous,
+                  [questionId]: choiceId,
+                }))
+              }
+              onSubmit={() => undefined}
+              preview
+            />
+          </CardBody>
+        </Card>
+      </Col>
+      <Col xl={4}>
+        <QuestionnaireResultHint />
+      </Col>
+    </Row>
+  );
+}
 
 const DELIVERY_KEY = "checkupino.questionnaire.demo.pending";
 const pendingDelivery = () => {
@@ -199,16 +427,7 @@ const PatientQuestionnaire = ({
                 )}
                 {definition && (
                   <>
-                    <div className="bg-primary-subtle rounded p-4 mb-4">
-                      <span className="avatar-sm mb-3 d-block">
-                        <span className="avatar-title rounded-circle bg-primary fs-2">
-                          <i className="ri-heart-pulse-line" />
-                        </span>
-                      </span>
-                      <h1 className="h4">{display(definition.title)}</h1>
-                      <p className="text-muted mb-0">{t("questionnaire.formIntro")}</p>
-                    </div>
-                    <p>{display(questionnaireText(definition.content_html))}</p>
+                    <QuestionnaireIntro definition={definition} display={display} />
                     {result ? (
                       <output className="d-block">
                         <h5>{t("questionnaire.submitted")}</h5>
@@ -230,122 +449,32 @@ const PatientQuestionnaire = ({
                         )}
                       </output>
                     ) : (
-                      <form onSubmit={(event) => void submit(event)}>
-                        <fieldset disabled={busy || uncertain}>
-                          <div className="mb-3">
-                            <Label htmlFor="questionnaire-name">{t("questionnaire.name")}</Label>
-                            <Input
-                              id="questionnaire-name"
-                              required
-                              maxLength={255}
-                              autoComplete="name"
-                              value={name}
-                              onChange={(event) => {
-                                contactEdited.current.name = true;
-                                setName(event.target.value);
-                              }}
-                            />
-                          </div>
-                          <div className="mb-3">
-                            <Label htmlFor="questionnaire-phone">{t("questionnaire.phone")}</Label>
-                            <Input
-                              id="questionnaire-phone"
-                              type="tel"
-                              dir="ltr"
-                              required
-                              maxLength={30}
-                              autoComplete="tel"
-                              value={phone}
-                              onChange={(event) => {
-                                contactEdited.current.phone = true;
-                                setPhone(event.target.value);
-                              }}
-                            />
-                          </div>
-                          <div className="mb-4">
-                            <p className="small text-muted">
-                              {t("questionnaire.progress", {
-                                answered: formatProductNumber(Object.keys(selected).length, locale),
-                                total: formatProductNumber(definition.questions.length, locale),
-                              })}
-                            </p>
-                            <progress
-                              className="visually-hidden"
-                              aria-label={t("questionnaire.yourResponses")}
-                              value={Object.keys(selected).length}
-                              max={definition.questions.length}
-                            />
-                            <div className="progress" aria-hidden="true">
-                              <div
-                                className="progress-bar bg-success"
-                                style={{
-                                  width:
-                                    (definition.questions.length
-                                      ? (Object.keys(selected).length /
-                                          definition.questions.length) *
-                                        100
-                                      : 0) + "%",
-                                }}
-                              />
-                            </div>
-                          </div>
-                          {definition.questions.map((question, index) => (
-                            <fieldset className="border rounded p-3 mb-4" key={question.id}>
-                              <legend className="fs-14 fw-semibold float-none w-auto px-2">
-                                <span className="badge bg-primary-subtle text-primary me-2">
-                                  {formatProductNumber(index + 1, locale)}
-                                </span>
-                                {display(question.text)}
-                              </legend>
-                              {question.choices.map((choice) => (
-                                <div
-                                  className={
-                                    "form-check border rounded p-3 ps-5 mb-2 " +
-                                    (selected[question.id] === choice.id
-                                      ? "border-primary bg-primary-subtle"
-                                      : "")
-                                  }
-                                  key={choice.id}
-                                >
-                                  <Input
-                                    className="form-check-input"
-                                    type="radio"
-                                    required
-                                    id={`questionnaire-choice-${choice.id}`}
-                                    name={`questionnaire-question-${question.id}`}
-                                    checked={selected[question.id] === choice.id}
-                                    onChange={() =>
-                                      setSelected((previous) => ({
-                                        ...previous,
-                                        [question.id]: choice.id,
-                                      }))
-                                    }
-                                  />
-                                  <Label
-                                    className="form-check-label"
-                                    htmlFor={`questionnaire-choice-${choice.id}`}
-                                  >
-                                    {display(choice.text)}
-                                  </Label>
-                                </div>
-                              ))}
-                            </fieldset>
-                          ))}
-                          <Button color="primary" type="submit">
-                            {t("questionnaire.submit")}
-                          </Button>
-                        </fieldset>
-                        {busy && (
-                          <LoadingState
-                            locale={locale}
-                            label={t(
-                              mutation.isLoading
-                                ? "questionnaire.sending"
-                                : "questionnaire.checking",
-                            )}
-                          />
-                        )}
-                      </form>
+                      <QuestionnaireFields
+                        definition={definition}
+                        display={display}
+                        locale={locale}
+                        selected={selected}
+                        name={name}
+                        phone={phone}
+                        disabled={busy || uncertain}
+                        busy={busy}
+                        sending={mutation.isLoading}
+                        onNameChange={(value) => {
+                          contactEdited.current.name = true;
+                          setName(value);
+                        }}
+                        onPhoneChange={(value) => {
+                          contactEdited.current.phone = true;
+                          setPhone(value);
+                        }}
+                        onChoice={(questionId, choiceId) =>
+                          setSelected((previous) => ({
+                            ...previous,
+                            [questionId]: choiceId,
+                          }))
+                        }
+                        onSubmit={(event) => void submit(event)}
+                      />
                     )}
                   </>
                 )}
@@ -353,13 +482,7 @@ const PatientQuestionnaire = ({
             </Card>
           </Col>
           <Col xl={4}>
-            <Card className="bg-success-subtle">
-              <CardBody className="p-4">
-                <i className="ri-shield-check-line display-4 text-success" />
-                <h2 className="h5 mt-3">{t("questionnaire.aboutResult")}</h2>
-                <p className="text-muted mb-0">{t("questionnaire.resultHint")}</p>
-              </CardBody>
-            </Card>
+            <QuestionnaireResultHint />
           </Col>
         </Row>
       </Container>

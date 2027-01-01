@@ -23,7 +23,7 @@ import {
 } from "../../modules/checkupino/preferences/localization";
 import SandboxCheckout from "./SandboxCheckout";
 import { AppointmentCompletion } from "./AppointmentCompletion";
-import DoctorArticleAssignments from "./DoctorArticleAssignments";
+import { ArticleAssignmentDialog } from "../../modules/checkupino/patientArticles/ArticleAssignmentDialog";
 
 const ReservationList = ({ doctor = false }: { readonly doctor?: boolean }) => {
   const { t, i18n } = useTranslation();
@@ -249,9 +249,9 @@ const ReservationList = ({ doctor = false }: { readonly doctor?: boolean }) => {
           />
         )}
         {doctor && assignment?.patient && (
-          <DoctorArticleAssignments
+          <ArticleAssignmentDialog
             key={assignment.public_id}
-            reservationId={assignment.public_id}
+            target={{ kind: "doctor", reservationId: assignment.public_id }}
             patientName={assignment.patient.name}
             onClose={() => setAssignment(null)}
           />

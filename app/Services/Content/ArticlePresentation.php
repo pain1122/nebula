@@ -9,7 +9,7 @@ final class ArticlePresentation
 {
     public function __construct(private readonly ArticlePublicationTime $time = new ArticlePublicationTime) {}
 
-    public function prepare(mixed $input, bool $stored = false): array
+    public function prepare(mixed $input, bool $stored = false, array $languages = ArticleAudience::LEGACY_LANGUAGES): array
     {
         if (! is_array($input) || array_is_list($input)
             || array_diff(array_keys($input), ['publication', 'thumbnail', 'inline']) !== []
@@ -22,7 +22,7 @@ final class ArticlePresentation
         $thumbnail = $input['thumbnail'] ?? null;
         if ($thumbnail !== null) {
             $this->exact($thumbnail, ['asset', 'alt']);
-            $thumbnail = ['asset' => $this->asset($thumbnail['asset']), 'alt' => $this->alt($thumbnail['alt'])];
+            $thumbnail = ['asset' => $this->asset($thumbnail['asset']), 'alt' => $this->alt($thumbnail['alt'], $languages)];
         }
         $inline = $input['inline'] ?? [];
         if (! is_array($inline) || ! array_is_list($inline) || count($inline) > 30) {
@@ -31,7 +31,7 @@ final class ArticlePresentation
         $seen = [];
         foreach ($inline as &$reference) {
             $this->exact($reference, ['asset', 'language']);
-            if (! in_array($reference['language'], ['en', 'fa'], true)) {
+            if (! in_array($reference['language'], $languages, true)) {
                 throw new InvalidArgumentException('Invalid article media language.');
             }
             $reference['asset'] = $this->asset($reference['asset']);
@@ -76,13 +76,13 @@ final class ArticlePresentation
             array_map(fn ($key) => $value[$key], ['id', 'checksum_sha256', 'mime_type', 'size_bytes', 'width', 'height']));
     }
 
-    public function alt(mixed $value): array
+    public function alt(mixed $value, array $languages = ArticleAudience::LEGACY_LANGUAGES): array
     {
-        if (! is_array($value) || array_diff(array_keys($value), ['en', 'fa'])) {
+        if (! is_array($value) || array_diff(array_keys($value), $languages)) {
             throw new InvalidArgumentException('Invalid image alternative text.');
         }
         $result = [];
-        foreach (['en', 'fa'] as $language) {
+        foreach ($languages as $language) {
             $text = $value[$language] ?? '';
             if (! is_string($text) || ! mb_check_encoding($text, 'UTF-8') || mb_strlen($text) > 255 || preg_match('/[\x00-\x1f\x7f]/', $text)) {
                 throw new InvalidArgumentException('Invalid image alternative text.');

@@ -82,6 +82,7 @@ class TenantRegistryService
 
         return DB::transaction(function () use ($request, $actor, $tenantInstance, $validated, $reason): TenantInstance {
             $lockedTenant = TenantInstance::query()->lockForUpdate()->findOrFail($tenantInstance->getKey());
+            abort_if(\App\Services\Provisioning\HospitalProvisioning::tenantPlanReserved($lockedTenant->id),409,'Reserved hospital installation requires provisioning authorization.');
             $before = $this->snapshot($lockedTenant);
 
             $lockedTenant->forceFill($validated)->save();

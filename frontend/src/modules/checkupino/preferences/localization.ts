@@ -2,7 +2,7 @@ export const PRODUCT_LOCALE_STORAGE_KEY = "checkupino.locale.v1";
 export const LEGACY_LOCALE_STORAGE_KEY = "I18N_LANGUAGE";
 export const PRODUCT_TIME_ZONE = "Asia/Tehran";
 
-export const productLocales = ["fa", "en"] as const;
+export const productLocales = ["fa", "en", "ar"] as const;
 
 export type ProductLocale = (typeof productLocales)[number];
 export type ProductDirection = "ltr" | "rtl";
@@ -13,6 +13,7 @@ interface StorageLike {
 }
 
 const localeTags: Readonly<Record<ProductLocale, string>> = {
+  ar: "ar-EG-u-ca-gregory-nu-arab",
   en: "en-US-u-ca-gregory-nu-latn",
   fa: "fa-IR-u-ca-persian-nu-arabext",
 };
@@ -29,8 +30,11 @@ export const normalizeProductLocale = (
   fallback: ProductLocale = "fa",
 ): ProductLocale => (isProductLocale(value) ? value : fallback);
 
+/** Only select existing source copy for clinical and hospital fields authored in EN/FA. */
+export const bilingualSourceLocale = (locale: ProductLocale) => locale === "fa" ? "fa" : "en";
+
 export const directionForProductLocale = (locale: ProductLocale): ProductDirection =>
-  locale === "fa" ? "rtl" : "ltr";
+  locale === "en" ? "ltr" : "rtl";
 
 export const applyProductLocale = (root: HTMLElement, locale: ProductLocale) => {
   root.lang = locale;

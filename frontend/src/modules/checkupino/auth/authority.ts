@@ -4,7 +4,12 @@ import type { WireError } from "../api/wire";
 import { TransportError } from "../api/wire";
 import { sessionAuthGateway } from "./gateway";
 import type { SessionAuthGateway } from "./gateway";
-import type { AuthUser, LoginCredentials, PatientAccessCredentials } from "./types";
+import type {
+  AuthUser,
+  LoginCredentials,
+  PatientAccessCredentials,
+  PatientOtpVerifyCredentials,
+} from "./types";
 import { hasPanelRole, panelLandingFor } from "./panel";
 
 export type AdminAccessDenial = "non-admin" | null;
@@ -109,6 +114,9 @@ export class AdminAuthAuthority {
 
   loginWithPatientAccess = (credentials: PatientAccessCredentials) =>
     this.signIn(() => this.gateway.loginWithPatientAccess(credentials));
+
+  loginWithPatientOtp = (credentials: PatientOtpVerifyCredentials) =>
+    this.signIn(() => this.gateway.loginWithPatientOtp(credentials));
 
   private async signIn(loadUser: () => Promise<AuthUser>) {
     // Finish the session probe before CSRF/login can rotate its cookies or identity.

@@ -163,6 +163,7 @@ const rootAdminToolboxSourceRoutes: AppRoute[] = [
   toolboxRoute("/ui-utilities", () => import("../pages/BaseUi/UiUtilities/UiUtilities")),
 
   // Advanced UI
+  toolboxRoute("/advance-ui-flipbook", () => import("../pages/AdvanceUi/UiFlipbook/UiFlipbook")),
   toolboxRoute("/advance-ui-scrollbar", () => import("../pages/AdvanceUi/UiScrollbar/UiScrollbar")),
   toolboxRoute("/advance-ui-animation", () => import("../pages/AdvanceUi/UiAnimation/UiAnimation")),
   toolboxRoute(

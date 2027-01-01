@@ -63,6 +63,24 @@ return [
             ]) : [],
         ],
 
+        // Dedicated projection-only credential. No default/root credentials or fallback.
+        'shared_catalog' => [
+            'driver' => 'mysql',
+            'host' => env('SHARED_CATALOG_HOST'),
+            'port' => env('SHARED_CATALOG_PORT', '3306'),
+            'database' => env('SHARED_CATALOG_DATABASE'),
+            'username' => env('SHARED_CATALOG_USERNAME'),
+            'password' => env('SHARED_CATALOG_PASSWORD'),
+            'charset' => 'utf8mb4',
+            'collation' => 'utf8mb4_unicode_ci',
+            'prefix' => '',
+            'strict' => true,
+            'engine' => 'InnoDB',
+            'options' => extension_loaded('pdo_mysql') ? array_filter([
+                PDO::MYSQL_ATTR_SSL_CA => env('SHARED_CATALOG_SSL_CA'),
+                PDO::ATTR_TIMEOUT => 4,
+            ]) : [],
+        ],
         'tenant' => [
             'driver' => env('TENANT_DB_DRIVER', 'mysql'),
             'url' => env('TENANT_DB_URL'),

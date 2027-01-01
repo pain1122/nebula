@@ -255,6 +255,24 @@ describe("API-backed user directory", () => {
     },
   );
 
+  it("links Edit to the onboarding form for the selected patient", async () => {
+    identity.roles = ["admin"];
+    const wire = response();
+    const data = wire.data as { data: { users: Array<Record<string, unknown>> } };
+    const publicId = "01m4hfgan168p6q5ftp528285f";
+    const patient = { ...data.data.users[0], role: "patient", public_id: publicId };
+    execute.mockResolvedValue({ ...wire, data: { ...data, data: { users: [patient] } } });
+    await renderDirectory("en", "/patients", "patient");
+    expect(await screen.findByRole("link", { name: "Edit Ada Sample" })).toHaveAttribute(
+      "href",
+      `/patients/new?edit=${publicId}`,
+    );
+    expect(screen.getByRole("link", { name: en["profileOverview.title"] })).toHaveAttribute(
+      "href",
+      expect.stringContaining("directory=patients"),
+    );
+  });
+
   it("removes unsupported doctor filter IDs before requesting or serializing them", async () => {
     await renderDirectory(
       "en",

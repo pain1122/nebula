@@ -6,6 +6,7 @@ import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import listPlugin from "@fullcalendar/list";
 import BootstrapTheme from "@fullcalendar/bootstrap";
+import arLocale from "@fullcalendar/core/locales/ar";
 import faLocale from "@fullcalendar/core/locales/fa";
 import "./appointment-calendar.css";
 import { ErrorState, LoadingState } from "../../modules/checkupino/feedback";
@@ -81,7 +82,7 @@ export default function AppointmentCalendar({
               aria-label={t("dashboard.calendarPrev")}
               onClick={() => calendar.current?.getApi().prev()}
             >
-              <i className={locale === "fa" ? "ri-arrow-right-s-line" : "ri-arrow-left-s-line"} />
+              <i className={locale !== "en" ? "ri-arrow-right-s-line" : "ri-arrow-left-s-line"} />
             </button>
             <button
               type="button"
@@ -89,7 +90,7 @@ export default function AppointmentCalendar({
               aria-label={t("dashboard.calendarNext")}
               onClick={() => calendar.current?.getApi().next()}
             >
-              <i className={locale === "fa" ? "ri-arrow-left-s-line" : "ri-arrow-right-s-line"} />
+              <i className={locale !== "en" ? "ri-arrow-left-s-line" : "ri-arrow-right-s-line"} />
             </button>
             <button
               type="button"
@@ -158,15 +159,15 @@ export default function AppointmentCalendar({
             initialView="dayGridMonth"
             initialDate={tehranCalendarTime(now)}
             now={tehranCalendarTime(now)}
-            locale={locale === "fa" ? { ...faLocale, code: "fa-IR-u-ca-gregory" } : "en"}
-            direction={locale === "fa" ? "rtl" : "ltr"}
+            locale={locale === "fa" ? { ...faLocale, code: "fa-IR-u-ca-gregory" } : locale === "ar" ? arLocale : "en"}
+            direction={locale !== "en" ? "rtl" : "ltr"}
             timeZone="UTC"
-            firstDay={locale === "fa" ? 6 : 0}
+            firstDay={locale !== "en" ? 6 : 0}
             dayHeaderContent={(day) =>
-              locale === "fa" ? (
+              locale !== "en" ? (
                 <>
                   <span className="d-sm-none" aria-hidden="true" title={day.text}>
-                    {new Intl.DateTimeFormat("fa-IR", {
+                    {new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "fa-IR", {
                       weekday: "narrow",
                       timeZone: "UTC",
                     }).format(day.date)}

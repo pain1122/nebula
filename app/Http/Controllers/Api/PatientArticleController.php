@@ -40,11 +40,21 @@ final class PatientArticleController extends ApiController
         return $this->respond($request, $reader, 'media', $articleId, $assetId);
     }
 
+    public function documents(Request $request, PatientArticleRead $reader, string $articleId)
+    {
+        return $this->respond($request,$reader,'documents',$articleId);
+    }
+
+    public function document(Request $request, PatientArticleRead $reader, string $articleId, string $assetId)
+    {
+        return $this->respond($request,$reader,'document',$articleId,$assetId);
+    }
+
     private function respond(Request $request, PatientArticleRead $reader, string $operation, ?string $id = null, ?string $assetId = null)
     {
         try {
             $result = $reader->read($request, $operation, $id, $assetId);
-            if ($operation === 'media') {
+            if (in_array($operation, ['media','document'], true)) {
                 return response()->stream(function () use ($result) {
                     try {
                         fpassthru($result['stream']);
@@ -53,7 +63,7 @@ final class PatientArticleController extends ApiController
                     }
                 }, 200, ['Content-Type' => $result['mime'], 'Content-Length' => (string) $result['bytes'],
                     'X-Content-Type-Options' => 'nosniff', 'Content-Security-Policy' => "default-src 'none'; sandbox",
-                    'Content-Disposition' => 'inline']);
+                    'Content-Disposition' => $operation === 'document' ? 'attachment' : 'inline']);
             }
 
             return $this->successResponse(data: $result['data'], meta: $result['meta'] ?? []);

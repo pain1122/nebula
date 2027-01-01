@@ -1,6 +1,7 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 
+import translationAR from "./locales/ar.json";
 import translationFA from "./locales/fa.json";
 import translationENG from "./locales/en.json";
 import { runtimeConfig } from "./core/runtime/config";
@@ -14,6 +15,7 @@ import {
 
 // the translations
 const resources = {
+    ar: { translation: translationAR },
     fa: {
         translation: translationFA,
     },
@@ -35,7 +37,7 @@ export const syncDocumentLanguage = (language: unknown): ProductLocale => {
     return locale;
 };
 
-i18n.use(initReactI18next) // passes i18n down to react-i18next
+void i18n.use(initReactI18next) // passes i18n down to react-i18next
     .init({
         resources,
         lng: activeLanguage,
@@ -48,8 +50,17 @@ i18n.use(initReactI18next) // passes i18n down to react-i18next
         },
     });
 
-i18n.on("languageChanged", syncDocumentLanguage);
-
+const syncNeutralMetadata = () => {
+    if (document.documentElement.dataset.siteReady === "true" || document.getElementById("checkupino-site-bootstrap")) return;
+    const label = i18n.t("siteAppearance.bootstrapLoading");
+    document.title = label;
+    document.querySelector('meta[name="description"]')?.setAttribute("content", label);
+};
+syncNeutralMetadata();
+i18n.on("languageChanged", (language) => {
+    syncDocumentLanguage(language);
+    syncNeutralMetadata();
+});
 export const changeProductLanguage = async (locale: ProductLocale) => {
     syncDocumentLanguage(locale);
     await i18n.changeLanguage(locale);

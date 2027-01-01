@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useHref } from "react-router-dom";
 import Select from "react-select";
 import { Card, CardBody } from "reactstrap";
 import { useShellAuth } from "../../Layouts/ShellAuthContext";
@@ -8,7 +9,10 @@ import {
   type AdminQuestionnaire,
 } from "../../modules/checkupino/administration/api";
 import { checkupinoTransport } from "../../modules/checkupino/api/transport";
-import { normalizeProductLocale } from "../../modules/checkupino/preferences/localization";
+import {
+  bilingualSourceLocale,
+  normalizeProductLocale,
+} from "../../modules/checkupino/preferences/localization";
 import { useClinicalRead } from "../../modules/checkupino/profiles/useClinicalWrite";
 import {
   intakeTemplate,
@@ -20,6 +24,8 @@ import {
 import { recommendationRuleOptions } from "../../modules/checkupino/recommendations/api";
 import ActionDialog, { type ActionTarget } from "./ActionDialog";
 import { velzonSelectTheme } from "./content/Shared";
+import { openPreviewTab } from "../../modules/checkupino/preview/previewTab";
+import type { QuestionnairePreviewPayload } from "../../modules/checkupino/preview/questionnairePreview";
 
 type Labels = IntakeQuestion["label"];
 type RuleScoring = NonNullable<IntakeDefinition["recommendation_scoring"]>[string];
@@ -87,7 +93,7 @@ function ScoringRulePicker({
         instanceId={id}
         classNamePrefix="react-select"
         theme={velzonSelectTheme}
-        isRtl={normalizeProductLocale(i18n.resolvedLanguage) === "fa"}
+        isRtl={normalizeProductLocale(i18n.resolvedLanguage) !== "en"}
         isClearable
         isDisabled={disabled}
         isLoading={loading}
@@ -165,7 +171,7 @@ function ConditionEditor({
           )}
           {choices.map((item) => (
             <option key={item.key} value={item.key}>
-              {item.label[locale]}
+              {item.label[bilingualSourceLocale(locale)]}
             </option>
           ))}
         </select>
@@ -186,7 +192,7 @@ function ConditionEditor({
                 })
               }
             />
-            <span className="form-check-label">{choice.label[locale]}</span>
+            <span className="form-check-label">{choice.label[bilingualSourceLocale(locale)]}</span>
           </label>
         ))}
     </fieldset>
@@ -214,7 +220,7 @@ function Fields({
   const options = (rules.data?.items ?? []).map((rule) => ({
     value: rule.id,
     label:
-      (rule.labels[locale] || rule.slug) +
+      (rule.labels[bilingualSourceLocale(locale)] || rule.slug) +
       (rule.enabled ? "" : ` (${t("recommendationRules.disabled")})`),
   }));
   const setScoring = (key: string, value?: RuleScoring) => {
@@ -254,7 +260,9 @@ function Fields({
           });
         return (
           <details className="border rounded p-3 mb-3" key={group.key}>
-            <summary className="fw-semibold">{group.label[locale] || t("intake.section")}</summary>
+            <summary className="fw-semibold">
+              {group.label[bilingualSourceLocale(locale)] || t("intake.section")}
+            </summary>
             <div className="mt-3">
               <LabelsEditor
                 label={t("intake.section")}
@@ -271,7 +279,9 @@ function Fields({
                 const pickerId = `intake-score-rule-${field.key}`;
                 return (
                   <details className="border rounded p-3 mb-2" key={field.key}>
-                    <summary>{field.label[locale] || t("adminManage.question")}</summary>
+                    <summary>
+                      {field.label[bilingualSourceLocale(locale)] || t("adminManage.question")}
+                    </summary>
                     <div className="mt-3">
                       <LabelsEditor
                         label={t("adminManage.question")}
@@ -531,6 +541,9 @@ function Editor({
   readonly onSaved: () => void;
 }) {
   const { t } = useTranslation();
+  const { userProfile } = useShellAuth();
+  const previewHref = useHref("/my/questionnaire");
+  const [previewFailed, setPreviewFailed] = useState(false);
   const [values, setValues] = useState(initial);
   const [status, setStatus] = useState<"draft" | "published">(row?.status ?? "draft");
   const [target, setTarget] = useState<ActionTarget | null>(null);
@@ -564,7 +577,32 @@ function Editor({
     <>
       <Card>
         <CardBody>
-          <h2 className="h5">{t("intake.setup")}</h2>
+          {previewFailed && (
+            <p className="alert alert-warning" role="alert">
+              {t("content.previewBlocked")}
+            </p>
+          )}
+          <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+            <h2 className="h5 mb-0">{t("intake.setup")}</h2>
+            <button
+              className="btn btn-soft-primary"
+              type="button"
+              onClick={() => {
+                const payload: QuestionnairePreviewPayload = {
+                  type: "intake",
+                  title: values.title,
+                  definition: { version: 1, sections: values.intake_definition.sections },
+                };
+                setPreviewFailed(
+                  !openPreviewTab(previewHref, "questionnaire", payload, userProfile?.public_id),
+                );
+              }}
+              disabled={!!target || uncertain}
+            >
+              <i className="ri-eye-line me-1" aria-hidden="true" />
+              {t("content.patientView")}
+            </button>
+          </div>
           <form
             onSubmit={(event) => {
               event.preventDefault();

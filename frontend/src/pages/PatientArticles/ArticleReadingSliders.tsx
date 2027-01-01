@@ -1,3 +1,5 @@
+import type { ArticleLanguage } from "../../modules/checkupino/content/audience";
+import { useArticleAudience } from "../../modules/checkupino/patientArticles/audienceView";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { SwiperSlide } from "swiper/react";
@@ -8,6 +10,7 @@ import type {
   PatientArticleDetail,
 } from "../../modules/checkupino/patientArticles/api";
 import { usePersonalSuggestionsQuery } from "../../modules/checkupino/recommendations/api";
+import { useShellAuth } from "../../Layouts/ShellAuthContext";
 import { ArticleCard } from "./index";
 import "swiper/css";
 
@@ -24,7 +27,7 @@ function ReadingSlider({
   const navigationId = useId();
   const previousId = `${navigationId}-previous`;
   const nextId = `${navigationId}-next`;
-  const rtl = i18n.resolvedLanguage === "fa";
+  const rtl = i18n.dir() === "rtl";
   const previousLabel = t("patientArticles.previous");
   const nextLabel = t("patientArticles.next");
   if (items.length === 0) return null;
@@ -90,15 +93,20 @@ export default function ArticleReadingSliders({
   articlePath,
 }: {
   article: PatientArticleDetail;
-  language: "en" | "fa";
+  language: ArticleLanguage;
   articlePath: (id: string) => string;
 }) {
   const { t } = useTranslation();
+  const { labelQuery } = useArticleAudience();
+  const { userProfile } = useShellAuth();
+  const patientMode =
+    userProfile?.roles.includes("patient") === true &&
+    !userProfile.roles.some((role) => role === "admin" || role === "root-admin");
   const categoryId = article.related?.category_id ?? undefined;
   const suggestions = usePersonalSuggestionsQuery(
-    { articleId: article.id, categoryId, language },
+    { articleId: article.id, categoryId, language, ...labelQuery },
     {
-      skip: !categoryId,
+      skip: !categoryId || !patientMode,
       refetchOnMountOrArgChange: true,
       refetchOnFocus: true,
       pollingInterval: 60000,
@@ -106,7 +114,10 @@ export default function ArticleReadingSliders({
     },
   );
   const matched =
-    categoryId && !suggestions.isError && suggestions.currentData?.state === "matched"
+    patientMode &&
+    categoryId &&
+    !suggestions.isError &&
+    suggestions.currentData?.state === "matched"
       ? suggestions.currentData.items.map(({ article }) => article)
       : [];
 

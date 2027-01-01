@@ -3,6 +3,9 @@
 namespace App\Services\Recommendations;
 
 use App\Services\Content\ArticleSnapshots;
+use App\Services\Content\ArticleSourceIdentity;
+use App\Services\Content\SharedCatalogConnection;
+use Illuminate\Database\Connection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -43,24 +46,26 @@ final class RecommendationContent
             $sources[] = ['label' => $this->text($source['label'] ?? null, 200), 'url' => $url];
         }
         $targets = [];
-        $retained = array_column($retainedTargets, null, 'id');
+        $codec=app(ArticleSourceIdentity::class);
+        $retained = collect($retainedTargets)->keyBy(fn($target)=>$this->targetId($target))->all();
         foreach ($input['targets'] as $publicId) {
-            if (! is_string($publicId) || ! preg_match('/\A[0-7][0-9a-hjkmnp-tv-z]{25}\z/', $publicId) || isset($targets[$publicId])) {
-                throw new InvalidArgumentException('Invalid recommendation target.');
-            }
-            if (isset($retained[$publicId])) {
-                $targets[$publicId] = $retained[$publicId];
-
-                continue;
-            }
-            $article = DB::table('articles')->where('public_id', $publicId)->whereNull('archived_at')->sharedLock()->first();
-            abort_unless($article !== null && $article->published_version !== null, 409);
-            $row = DB::table('article_versions')->where('article_id', $article->id)->where('version', $article->published_version)->sharedLock()->first();
-            abort_unless($row !== null, 409);
-            $version = $this->articles->version($row);
-            abort_unless($version['publishable_languages'] !== [], 409);
-            $targets[$publicId] = ['kind' => 'article', 'id' => $publicId, 'version_id' => $row->public_id,
-                'version' => (int) $row->version, 'content_hash' => $row->content_hash];
+            if (!is_string($publicId)||isset($targets[$publicId])) throw new InvalidArgumentException('Invalid recommendation target.');
+            $ref=$codec->decode($publicId);
+            if(isset($retained[$publicId])){$targets[$publicId]=$retained[$publicId];continue;}
+            $load=function(?Connection $shared)use($ref,$codec,$publicId) {
+                $db=$shared??DB::connection();
+                $query=$db->table('articles')->where('public_id',$ref['id'])->whereNull('archived_at');
+                $article=($shared===null?$query->sharedLock():$query)->first();
+                abort_unless($article!==null&&$article->published_version!==null,409);
+                $query=$db->table('article_versions')->where('article_id',$article->id)->where('version',$article->published_version);
+                $row=($shared===null?$query->sharedLock():$query)->first();
+                abort_unless($row!==null,409);
+                $version=$this->articles->version($row,$shared);
+                abort_unless(app(\App\Services\Content\ArticleAudienceIndex::class)->languages($version)!==[],409);
+                return ['kind'=>'article','id'=>$publicId,'version_id'=>$codec->encode($ref['source'],$row->public_id),
+                    'version'=>(int)$row->version,'content_hash'=>$row->content_hash]+($codec->enabled()?['source'=>$ref['source']]:[]);
+            };
+            $targets[$publicId]=$ref['source']==='central'?app(SharedCatalogConnection::class)->read($load):$load(null);
         }
         ksort($targets, SORT_STRING);
 
@@ -84,63 +89,94 @@ final class RecommendationContent
         return $value;
     }
 
-    /** Load the publication pins for an entire set of rules under the article catalog lock. */
+    /** Historical pre-shared targets are owner-local, even if their bare ULID matches central. */
+    public function reference(array $target): array
+    {
+        $codec=app(ArticleSourceIdentity::class);
+        if (!isset($target['source'])) {
+            return ['source'=>'local','id'=>$codec->enabled()?$codec->decode($codec->encode('local',$target['id']))['id']:$codec->decode($target['id'])['id']];
+        }
+        $ref=$codec->decode($target['id']);
+        if($target['source']!==$ref['source']) throw new InvalidArgumentException('Recommendation source mismatch.');
+        return $ref;
+    }
+
+    public function targetId(array $target): string
+    {
+        $ref=$this->reference($target);
+        return app(ArticleSourceIdentity::class)->encode($ref['source'],$ref['id']);
+    }
+
+    private function targetVersionId(array $target): string
+    {
+        $codec=app(ArticleSourceIdentity::class);
+        $ref=$this->reference($target);
+        if(!isset($target['source'])) return $codec->encode('local',$target['version_id']);
+        $version=$codec->decode($target['version_id']);
+        if($version['source']!==$ref['source']) throw new InvalidArgumentException('Recommendation version source mismatch.');
+        return $codec->encode($ref['source'],$version['id']);
+    }
+
+    /** Load publication pins from each owner without sharing local clinical information. */
     public function publishedTargets(iterable $snapshots): Collection
     {
-        $ids = [];
-        foreach ($snapshots as $snapshot) {
-            foreach ($snapshot['targets'] as $target) {
-                $ids[$target['id']] = true;
-            }
+        $ids=['local'=>[],'central'=>[]];$codec=app(ArticleSourceIdentity::class);
+        foreach($snapshots as $snapshot) foreach($snapshot['targets'] as $target){
+            $ref=$this->reference($target);$ids[$ref['source']][$ref['id']]=true;
         }
-        if ($ids === []) {
-            return collect();
+        $published=collect();
+        foreach($ids as $source=>$native){
+            if($native===[]) continue;
+            $load=function(?Connection $shared)use($native,$source,$codec){
+                $db=$shared??DB::connection();
+                $query=$db->table('articles as a')->join('article_versions as v',fn($join)=>$join
+                    ->on('v.article_id','=','a.id')->on('v.version','=','a.published_version'))
+                    ->whereIn('a.public_id',array_keys($native))->whereNull('a.archived_at');
+                if($shared===null)$query->sharedLock();
+                return $query->get(['a.public_id as article_id','v.id','v.public_id','v.version','v.content_hash'])
+                    ->map(function($row)use($source,$codec){
+                        $row->native_version_id=$row->public_id;
+                        $row->article_id=$codec->encode($source,$row->article_id);
+                        $row->public_id=$codec->encode($source,$row->public_id);
+                        $row->source=$source;
+                        return $row;
+                    })->keyBy('article_id');
+            };
+            $rows=$source==='central'?app(SharedCatalogConnection::class)->read($load):$load(null);
+            $published=$published->union($rows);
         }
-
-        return DB::table('articles as a')
-            ->join('article_versions as v', fn ($join) => $join
-                ->on('v.article_id', '=', 'a.id')->on('v.version', '=', 'a.published_version'))
-            ->whereIn('a.public_id', array_keys($ids))->whereNull('a.archived_at')->sharedLock()
-            ->get(['a.public_id as article_id', 'v.id', 'v.public_id', 'v.version', 'v.content_hash'])
-            ->keyBy('article_id');
+        return $published;
     }
 
-    public function targetPinsCurrent(array $snapshot, Collection $published): bool
+    public function targetPinsCurrent(array $snapshot,Collection $published): bool
     {
-        if ($snapshot['targets'] === []) {
-            return false;
+        if($snapshot['targets']===[])return false;
+        foreach($snapshot['targets'] as $target){
+            if(($target['kind']??null)!=='article')return false;
+            $version=$published->get($this->targetId($target));
+            if($version===null||(int)$version->version!==$target['version']||$version->public_id!==$this->targetVersionId($target)
+                ||!hash_equals($version->content_hash,$target['content_hash']))return false;
         }
-        foreach ($snapshot['targets'] as $target) {
-            if (($target['kind'] ?? null) !== 'article') {
-                return false;
-            }
-            $version = $published->get($target['id']);
-            if ($version === null || (int) $version->version !== $target['version'] || $version->public_id !== $target['version_id']
-                || ! hash_equals($version->content_hash, $target['content_hash'])) {
-                return false;
-            }
-        }
-
         return true;
     }
 
-    /** Full verification used by the article metadata apply tool. */
+    /** Full exact-snapshot verification. Withdrawn central pins are not resurrected. */
     public function targetsCurrent(array $snapshot): bool
     {
-        $published = $this->publishedTargets([$snapshot]);
-        if (! $this->targetPinsCurrent($snapshot, $published)) {
-            return false;
+        $published=$this->publishedTargets([$snapshot]);
+        if(!$this->targetPinsCurrent($snapshot,$published))return false;
+        foreach($published as $target){
+            $verify=function(?Connection $shared)use($target){
+                $db=$shared??DB::connection();
+                $query=$db->table('article_versions')->where('public_id',$target->native_version_id);
+                $row=($shared===null?$query->sharedLock():$query)->first();
+                return $row!==null&&hash_equals($row->content_hash,$target->content_hash)
+                    &&app(\App\Services\Content\ArticleAudienceIndex::class)->languages($this->articles->version($row,$shared))!==[];
+            };
+            if(!($target->source==='central'?app(SharedCatalogConnection::class)->read($verify):$verify(null)))return false;
         }
-        foreach ($published as $target) {
-            $row = DB::table('article_versions')->where('id', $target->id)->sharedLock()->first();
-            if ($row === null || $this->articles->version($row)['publishable_languages'] === []) {
-                return false;
-            }
-        }
-
         return true;
     }
-
     public function languages(array $value): array
     {
         return array_values(array_filter(['en', 'fa'], fn ($language) => $value['translations'][$language]['title'] !== ''

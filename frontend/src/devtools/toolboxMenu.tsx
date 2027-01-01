@@ -884,6 +884,7 @@ export const useDevToolboxMenu = ({ history, isRootAdmin }: UseDevToolboxMenuPar
             subItems: [
                 { id: "scrollbar", label: "Scrollbar", link: "/advance-ui-scrollbar", parentId: "advanceUi" },
                 { id: "animation", label: "Animation", link: "/advance-ui-animation", parentId: "advanceUi" },
+                { id: "flipbook", label: "PDF Flipbook", link: "/advance-ui-flipbook", parentId: "advanceUi" },
                 { id: "swiperslider", label: "Swiper Slider", link: "/advance-ui-swiper", parentId: "advanceUi" },
                 { id: "ratings", label: "Ratings", link: "/advance-ui-ratings", parentId: "advanceUi" },
                 { id: "highlight", label: "Highlight", link: "/advance-ui-highlight", parentId: "advanceUi" },

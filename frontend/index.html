@@ -12,7 +12,7 @@
           const storedLocale =
             localStorage.getItem("checkupino.locale.v1") ||
             localStorage.getItem("I18N_LANGUAGE");
-          if (storedLocale === "en") locale = "en";
+          if (storedLocale === "en" || storedLocale === "ar") locale = storedLocale;
 
           const storedLayout = JSON.parse(localStorage.getItem("nebula.layout.settings") || "{}");
           if (storedLayout.layoutModeType === "light" || storedLayout.layoutModeType === "dark") {
@@ -29,20 +29,27 @@
               : "light"
             : colorPreference;
         root.lang = locale;
-        root.dir = locale === "fa" ? "rtl" : "ltr";
+        root.dir = locale === "en" ? "ltr" : "rtl";
         root.dataset.language = locale;
         root.dataset.bsTheme = colorMode;
         root.style.colorScheme = colorMode;
       })();
     </script>
-    <link rel="icon" href="/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!--# block name="panel_neutral_appearance" -->
+    <link rel="icon" href="data:," />
     <meta name="theme-color" content="#000000" />
-    <meta name="description" content="Checkupino admin panel" />
-    <title>چکاپینو | پنل مدیریت</title>
+    <meta name="description" content="" />
+    <title>…</title>
+    <!--# endblock -->
+    <!--# include virtual="/__site_appearance_bootstrap" stub="panel_neutral_appearance" -->
   </head>
   <body>
-    <noscript>برای استفاده از این برنامه باید جاوااسکریپت را فعال کنید.</noscript>
+    <noscript>
+      <p lang="fa" dir="rtl">برای استفاده از این برنامه باید جاوااسکریپت را فعال کنید.</p>
+      <p lang="ar" dir="rtl">فعّل جافاسكريبت لاستخدام هذا التطبيق.</p>
+      <p lang="en" dir="ltr">Enable JavaScript to use this application.</p>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/index.tsx"></script>
   </body>

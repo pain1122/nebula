@@ -127,7 +127,10 @@ const normalizeLocale = (name: string, value: string | undefined, fallback: stri
 const isLoopback = (hostname: string) =>
   hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
 
-export const createRuntimeConfig = (environment: RuntimeEnvironment): RuntimeConfig => {
+export const createRuntimeConfig = (
+  environment: RuntimeEnvironment,
+  pageOrigin = typeof window === "undefined" ? undefined : window.location.origin,
+): RuntimeConfig => {
   const mode = environment.MODE?.trim() || (environment.PROD ? "production" : "development");
   const isProduction = environment.PROD ?? mode === "production";
   const isDevelopment = environment.DEV ?? mode === "development";
@@ -137,18 +140,23 @@ export const createRuntimeConfig = (environment: RuntimeEnvironment): RuntimeCon
   }
 
   const configuredBackendOrigin = environment.VITE_BACKEND_URL?.trim();
+  const sameOrigin = configuredBackendOrigin === "same-origin";
+  if (sameOrigin && (!pageOrigin || environment.VITE_API_BASE_URL?.trim())) {
+    throw new RuntimeConfigError("Same-origin delivery requires the page origin and derives the API path.");
+  }
   if (isProduction && !configuredBackendOrigin) {
     throw new RuntimeConfigError("VITE_BACKEND_URL is required for production builds.");
   }
 
   const backend = parseHttpUrl(
     "VITE_BACKEND_URL",
-    configuredBackendOrigin || DEVELOPMENT_BACKEND_ORIGIN,
+    (sameOrigin ? pageOrigin : configuredBackendOrigin) || DEVELOPMENT_BACKEND_ORIGIN,
   );
   if (backend.pathname !== "/") {
     throw new RuntimeConfigError("VITE_BACKEND_URL must be an origin without a path.");
   }
-  if (isProduction && backend.protocol !== "https:" && !isLoopback(backend.hostname)) {
+  if (isProduction && backend.protocol !== "https:" && !isLoopback(backend.hostname)
+    && !(sameOrigin && backend.hostname.endsWith(".localhost"))) {
     throw new RuntimeConfigError("VITE_BACKEND_URL must use HTTPS outside local development.");
   }
 

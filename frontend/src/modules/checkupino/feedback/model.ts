@@ -78,6 +78,21 @@ const farsiCopy: Readonly<Record<VisibleFeedbackKind, LocalizedErrorCopy>> = {
   },
 };
 
+const arabicCopy: Readonly<Record<VisibleFeedbackKind, LocalizedErrorCopy>> = {
+  "account-inactive": { title: "الحساب غير نشط", message: "تواصل مع الدعم لمراجعة حالة الحساب." },
+  csrf: { title: "انتهت جلستك", message: "حدّث الصفحة وأعد المحاولة." },
+  forbidden: { title: "الوصول مرفوض", message: "حسابك غير مخوّل بتنفيذ هذا الإجراء." },
+  http: { title: "فشل الطلب", message: "تعذر على الخادم إكمال الطلب." },
+  network: { title: "تعذر الاتصال بالخادم", message: "تحقق من الاتصال وتوفر الخادم." },
+  "not-found": { title: "العنصر المطلوب غير موجود", message: "ربما حُذف العنصر أو تغير عنوانه." },
+  "recent-password": { title: "يلزم تأكيد كلمة المرور", message: "أعد إدخال كلمة المرور للمتابعة." },
+  server: { title: "حدث خطأ في الخادم", message: "أعد المحاولة لاحقًا." },
+  throttled: { title: "طلبات كثيرة جدًا", message: "انتظر قليلًا ثم أعد المحاولة." },
+  unauthenticated: { title: "يلزم تسجيل الدخول", message: "سجّل الدخول مرة أخرى للمتابعة." },
+  unknown: { title: "فشلت العملية", message: "حدث خطأ غير معروف." },
+  validation: { title: "المعلومات المرسلة غير صالحة", message: "راجع الحقول المحددة." },
+};
+
 const englishCopy: Readonly<Record<VisibleFeedbackKind, LocalizedErrorCopy>> = {
   "account-inactive": {
     message: "Contact support to review the account status.",
@@ -177,7 +192,7 @@ export const errorFeedbackModel = (
   if (wire?.kind === "cancelled") return null;
 
   const kind: VisibleFeedbackKind = wire?.kind ?? "unknown";
-  const copy = locale === "fa" ? farsiCopy[kind] : englishCopy[kind];
+  const copy = ({ fa: farsiCopy, ar: arabicCopy, en: englishCopy })[locale][kind];
 
   return Object.freeze({
     code: wire?.code ?? null,

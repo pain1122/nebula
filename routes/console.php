@@ -11,9 +11,11 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Artisan::command('patient-access:link {patient}', function (PatientAccessLinks $links) {
+Artisan::command('patient-access:link {patient}', function (PatientAccessLinks $links, \App\Services\Auth\ShortPatientAccessLinks $shortLinks) {
     try {
-        $this->line(json_encode($links->issue((string) $this->argument('patient')), JSON_THROW_ON_ERROR));
+        $patient = (string) $this->argument('patient');
+        $result = $shortLinks->enabled() ? ['url' => $shortLinks->issue($patient)] : $links->issue($patient);
+        $this->line(json_encode($result, JSON_THROW_ON_ERROR));
     } catch (DomainException $error) {
         $this->error($error->getMessage());
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { adminAuthAuthority } from "../auth/authority";
 import { isRecentPasswordCancellation, recentPasswordCoordinator } from "../auth/recentPassword";
-import { TransportError } from "../api/wire";
+import { TransportError, type FieldErrors } from "../api/wire";
 import { useRecentPasswordDialogPrompt } from "../overlays";
 import { clinicalRequest } from "./onboarding";
 import type { z } from "../forms";
@@ -36,6 +36,7 @@ export function useClinicalWrite(key: string, { confirmPassword = true } = {}) {
   const password = useRecentPasswordDialogPrompt();
   const [busy, setBusy] = useState(false),
     [failure, setFailure] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [uncertain, setUncertain] = useState(() => {
     try {
       return sessionStorage.getItem(storageKey) === "1";
@@ -74,6 +75,7 @@ export function useClinicalWrite(key: string, { confirmPassword = true } = {}) {
     mark(false);
     setUncertain(false);
     setFailure(null);
+    setFieldErrors({});
   };
   const run = async <T>(
     read: (signal: AbortSignal) => Promise<{ revision: string }>,
@@ -86,6 +88,7 @@ export function useClinicalWrite(key: string, { confirmPassword = true } = {}) {
     operation.current = controller;
     setBusy(true);
     setFailure(null);
+    setFieldErrors({});
     let dispatched = false,
       stale = false;
     try {
@@ -117,6 +120,8 @@ export function useClinicalWrite(key: string, { confirmPassword = true } = {}) {
       const definite =
         error instanceof TransportError && [403, 404, 409, 422].includes(error.wire.status ?? 0);
       if (definite) mark(false);
+      if (error instanceof TransportError && error.wire.status === 422)
+        setFieldErrors(error.wire.errors);
       if (stale || (dispatched && !definite)) setUncertain(true);
       else setFailure("adminManage.rejected");
     } finally {
@@ -124,5 +129,5 @@ export function useClinicalWrite(key: string, { confirmPassword = true } = {}) {
       if (!controller.signal.aborted) setBusy(false);
     }
   };
-  return { busy, failure, uncertain, refresh, run, password };
+  return { busy, failure, fieldErrors, uncertain, refresh, run, password };
 }

@@ -3,8 +3,11 @@ import { patientArticleImageUrl } from "../api/transport";
 import { checkupinoApi, type createCheckupinoApi } from "../query/api";
 import { assertArticleBody, renderedArticleBodySchema } from "../content/bodyPolicy";
 import { indexArticleHeadings } from "../content/articleHeadings";
+import { articleLanguages, isArticleLanguage, type ArticleLanguage } from "../content/audience";
+import { articleAudienceViewEnabled } from "./audienceView";
 
-const id = z.string().regex(/^[0-7][0-9a-hjkmnp-tv-z]{25}$/);
+const nativeId = z.string().regex(/^[0-7][0-9a-hjkmnp-tv-z]{25}$/);
+const id = z.string().regex(/^(?:h[0-7][0-9a-hjkmnp-tv-z]{25}_)?[0-7][0-9a-hjkmnp-tv-z]{25}$/);
 const hasNoControlCharacters = (value: string) =>
   Array.from(value).every((char) => char.charCodeAt(0) >= 32 && char.charCodeAt(0) !== 127);
 export const articleSearchSchema = z.string().max(120).refine(hasNoControlCharacters);
@@ -31,7 +34,7 @@ const card = z
     version_id: id,
     title: z.string().max(200),
     summary: z.string().max(1000),
-    content_language: z.enum(["en", "fa"]),
+    content_language: z.enum(articleLanguages),
     fallback_used: z.boolean(),
     categories: z.array(term).max(30),
     tags: z.array(term).max(30),
@@ -70,8 +73,11 @@ const pagination = z.object({
 export type PatientArticle = z.infer<typeof card>;
 export type PatientArticleDetail = z.infer<typeof detail>;
 export type PatientArticleImage = z.infer<typeof image>;
+export type ArticleSource = "central" | "local" | "combined";
 export type ArticleQuery = {
-  language: "en" | "fa";
+  source?: ArticleSource;
+  language: ArticleLanguage;
+  label_language?: ArticleLanguage;
   page?: number;
   per_page?: number;
   q?: string;
@@ -81,23 +87,40 @@ export type ArticleQuery = {
   assigned?: "1";
 };
 
-type DoctorAssignmentQuery = {
-  reservationId: string;
-  language: "en" | "fa";
+export type ArticleAssignmentTarget =
+  | { kind: "doctor"; reservationId: string }
+  | { kind: "staff"; patientId: string }
+  | { kind: "draft" };
+
+type ArticleAssignmentQuery = {
+  target: ArticleAssignmentTarget;
+  language: ArticleLanguage;
   q: string;
   page: number;
   assigned?: "1";
+  source?: "central" | "local";
 };
 const assignmentOption = z
   .object({
     id,
     title: z.string().max(200),
-    content_language: z.enum(["en", "fa"]),
+    content_language: z.enum(articleLanguages),
     assigned: z.boolean(),
   })
   .strict();
-const assignmentPath = (reservationId: string) =>
-  "/api/doctor/reservations/" + id.parse(reservationId.toLowerCase()) + "/article-assignments";
+export type ArticleAssignmentOption = z.infer<typeof assignmentOption>;
+export const onboardingArticleLimit = 24;
+
+function assignmentPath(target: ArticleAssignmentTarget) {
+  switch (target.kind) {
+    case "doctor":
+      return `/api/doctor/reservations/${nativeId.parse(target.reservationId.toLowerCase())}/article-assignments`;
+    case "staff":
+      return `/api/admin/clinical-accounts/${nativeId.parse(target.patientId.toLowerCase())}/article-assignments`;
+    case "draft":
+      return "/api/admin/clinical-accounts/article-options";
+  }
+}
 
 export const articleGridPageSize = 20;
 
@@ -107,6 +130,7 @@ export const libraryQuerySchema = z
     per_page: z.coerce.number().int().min(1).max(24).default(articleGridPageSize),
     q: articleSearchSchema.default(""),
     category_id: id.optional(),
+    source: z.enum(["central", "local", "combined"]).optional(),
     tag_id: id.optional(),
     bookmarked: z.literal("1").optional(),
     assigned: z.literal("1").optional(),
@@ -121,13 +145,14 @@ export const libraryQuerySchema = z
         !query.q &&
         !query.category_id &&
         !query.tag_id &&
+        !query.source &&
         query.page === 1),
     "Personal recommendations cannot be combined with library filters.",
   );
 
 // Stable local taxonomy identities are the UI boundary; import adapters map WordPress terms here.
 export function patientArticleArchive(
-  filters: Pick<ArticleQuery, "category_id" | "tag_id" | "bookmarked" | "assigned"> & {
+  filters: Pick<ArticleQuery, "category_id" | "tag_id" | "bookmarked" | "assigned" | "source"> & {
     recommended?: "1";
   } = {},
 ): string {
@@ -147,17 +172,19 @@ export function patientImageUrl(
   id.parse(articleId);
   id.parse(versionId);
   const match =
-    /^\/api\/my\/articles\/([0-7][0-9a-hjkmnp-tv-z]{25})\/media\/([0-7][0-9a-hjkmnp-tv-z]{25})\?/.exec(
+    /^\/api\/my\/articles\/((?:h[0-7][0-9a-hjkmnp-tv-z]{25}_)?[0-7][0-9a-hjkmnp-tv-z]{25})\/media\/((?:h[0-7][0-9a-hjkmnp-tv-z]{25}_)?[0-7][0-9a-hjkmnp-tv-z]{25})\?/.exec(
       path,
     );
   const url = new URL(path, "https://patient.invalid");
+  const owner = (value: string) => value.split("_").length === 2 ? value.split("_")[0] : "";
   if (
     !match ||
     match[1] !== articleId ||
+    owner(match[2]) !== owner(articleId) || owner(versionId) !== owner(articleId) ||
     url.searchParams.get("version_id") !== versionId ||
     url.searchParams.get("language") !== language ||
     [...url.searchParams.keys()].length !== 2 ||
-    !["en", "fa"].includes(language)
+    !isArticleLanguage(language)
   )
     throw new Error("Patient image binding rejected.");
   return patientArticleImageUrl(path);
@@ -190,25 +217,54 @@ function checkedCard<T extends PatientArticle>(value: T): T {
   return value;
 }
 
-export const parsePatientArticlePage = (wire: unknown) => {
+function requireAudience(article: PatientArticle, expected?: ArticleLanguage) {
+  if (expected && (article.content_language !== expected || article.fallback_used))
+    throw new Error("Patient article audience mismatch.");
+}
+
+export const parsePatientArticlePage = (wire: unknown, expected?: ArticleLanguage) => {
   const parsed = z
     .object({
       success: z.literal(true),
       data: z.array(card).max(24),
-      meta: z.object({ pagination }),
+      meta: z.object({ pagination, shared_catalog: z.object({central_available: z.boolean()}).optional() }),
     })
     .parse(wire);
-  return { items: parsed.data.map(checkedCard), pagination: parsed.meta.pagination };
+  parsed.data.forEach((article) => requireAudience(article, expected));
+  return { items: parsed.data.map(checkedCard), pagination: parsed.meta.pagination, ...(parsed.meta.shared_catalog ? { centralAvailable: parsed.meta.shared_catalog.central_available } : {}) };
 };
-export const parsePatientArticle = (wire: unknown) => {
+export const parsePatientArticle = (wire: unknown, expected?: ArticleLanguage) => {
   const article = checkedCard(
     z.object({ success: z.literal(true), data: detail }).parse(wire).data,
   );
-  article.related?.items.forEach(checkedCard);
+  requireAudience(article, expected);
+  article.related?.items.forEach((related) => {
+    checkedCard(related);
+    requireAudience(related, expected);
+  });
   return article;
 };
 export const parsePatientArticleCard = (wire: unknown) => checkedCard(card.parse(wire));
 const categoryOptions = z.object({ success: z.literal(true), data: z.array(term) });
+const patientDocument = z
+  .object({
+    id,
+    title: z.string().min(1).max(200),
+    size_bytes: z
+      .number()
+      .int()
+      .positive()
+      .max(50 * 1024 * 1024),
+    content_path: z
+      .string()
+      .regex(
+        /^\/api\/my\/articles\/(?:h[0-7][0-9a-hjkmnp-tv-z]{25}_)?[0-7][0-9a-hjkmnp-tv-z]{25}\/documents\/(?:h[0-7][0-9a-hjkmnp-tv-z]{25}_)?[0-7][0-9a-hjkmnp-tv-z]{25}\?version_id=(?:h[0-7][0-9a-hjkmnp-tv-z]{25}_)?[0-7][0-9a-hjkmnp-tv-z]{25}&release_id=(?:h[0-7][0-9a-hjkmnp-tv-z]{25}_)?[0-7][0-9a-hjkmnp-tv-z]{25}&language=(?:en|fa|ar)$/,
+      ),
+  })
+  .strict();
+export type PatientArticleDocument = z.infer<typeof patientDocument>;
+export const parsePatientArticleDocuments = (wire: unknown) =>
+  z.object({ success: z.literal(true), data: z.array(patientDocument).max(30) }).parse(wire).data;
 
 export const createPatientArticleApi = (api: ReturnType<typeof createCheckupinoApi>) =>
   api
@@ -228,41 +284,75 @@ export const createPatientArticleApi = (api: ReturnType<typeof createCheckupinoA
               source_thumbnails: "1",
             },
           }),
-          transformResponse: parsePatientArticlePage,
+          transformResponse: (wire, _meta, query) =>
+            parsePatientArticlePage(
+              wire,
+              articleAudienceViewEnabled() ? query.language : undefined,
+            ),
         }),
         patientArticle: builder.query<
           PatientArticleDetail,
-          { id: string; language: "en" | "fa"; categoryId?: string }
+          { id: string; language: ArticleLanguage; label_language?: ArticleLanguage; categoryId?: string }
         >({
           keepUnusedDataFor: 0,
-          query: ({ id: articleId, language, categoryId }) => ({
+          query: ({ id: articleId, language, label_language, categoryId }) => ({
             method: "GET",
             path: `/api/my/articles/${id.parse(articleId)}`,
             query: {
               language,
+              ...(label_language ? { label_language } : {}),
               source_thumbnails: "1",
               include_related: "1",
               ...(categoryId ? { category_id: id.parse(categoryId) } : {}),
             },
           }),
-          transformResponse: parsePatientArticle,
+          transformResponse: (wire, _meta, query) =>
+            parsePatientArticle(wire, articleAudienceViewEnabled() ? query.language : undefined),
         }),
-        patientArticleCategories: builder.query<z.infer<typeof term>[], "en" | "fa">({
+        patientArticleDocuments: builder.query<
+          PatientArticleDocument[],
+          { id: string; versionId: string; language: ArticleLanguage }
+        >({
+          keepUnusedDataFor: 0,
+          query: ({ id: articleId, versionId, language }) => ({
+            method: "GET",
+            path: `/api/my/articles/${id.parse(articleId)}/documents`,
+            query: { version_id: id.parse(versionId), language },
+          }),
+          transformResponse: (wire, _meta, query) => {
+            const documents = parsePatientArticleDocuments(wire);
+            for (const document of documents) {
+              const url = new URL(document.content_path, "https://patient.invalid");
+              if (
+                url.pathname !== `/api/my/articles/${query.id}/documents/${document.id}` ||
+                url.searchParams.get("version_id") !== query.versionId ||
+                url.searchParams.get("language") !== query.language
+              )
+                throw new Error("Patient document binding rejected.");
+            }
+            return documents;
+          },
+        }),
+        patientArticleCategories: builder.query<z.infer<typeof term>[], ArticleLanguage | { language: ArticleLanguage; label_language?: ArticleLanguage; source?: ArticleSource }>({
           providesTags: ["PatientArticleLibrary"],
-          query: (language) => ({
+          query: (input) => ({
             method: "GET",
             path: "/api/my/article-taxonomies",
-            query: { kind: "category", options: "1", language },
+            query: { kind: "category", options: "1", ...(typeof input === "string" ? { language: input } : input) },
           }),
           transformResponse: (wire: unknown) => categoryOptions.parse(wire).data,
         }),
         articleBookmarks: builder.query<
-          { owner_id: number; article_ids: string[]; limit: number },
-          void
+          { owner_id: number; article_ids: string[]; limit: number; central_available?: boolean },
+          ArticleLanguage | void
         >({
           keepUnusedDataFor: 0,
           providesTags: ["PatientArticleBookmarks"],
-          query: () => ({ method: "GET", path: "/api/my/article-bookmarks" }),
+          query: (language) => ({
+            method: "GET",
+            path: "/api/my/article-bookmarks",
+            ...(language ? { query: { language } } : {}),
+          }),
           transformResponse: (wire: unknown) =>
             z
               .object({
@@ -272,6 +362,7 @@ export const createPatientArticleApi = (api: ReturnType<typeof createCheckupinoA
                     owner_id: z.number().int().positive(),
                     article_ids: z.array(id).max(1000),
                     limit: z.literal(1000),
+                    central_available: z.boolean().optional(),
                   })
                   .strict(),
               })
@@ -279,12 +370,12 @@ export const createPatientArticleApi = (api: ReturnType<typeof createCheckupinoA
         }),
         saveArticleBookmark: builder.mutation<
           { article_id: string; saved: boolean },
-          { articleId: string; saved: boolean }
+          { articleId: string; saved: boolean; language?: ArticleLanguage }
         >({
-          query: ({ articleId, saved }) => ({
+          query: ({ articleId, saved, language }) => ({
             method: "PUT",
             path: `/api/my/article-bookmarks/${id.parse(articleId)}`,
-            body: { saved },
+            body: { saved, ...(language ? { language } : {}) },
           }),
           invalidatesTags: ["PatientArticleBookmarks", "PatientArticleLibrary"],
           transformResponse: (wire: unknown) =>
@@ -295,34 +386,43 @@ export const createPatientArticleApi = (api: ReturnType<typeof createCheckupinoA
               })
               .parse(wire).data,
         }),
-        doctorArticleAssignments: builder.query<
-          { items: z.infer<typeof assignmentOption>[]; pagination: z.infer<typeof pagination> },
-          DoctorAssignmentQuery
+        articleAssignmentOptions: builder.query<
+          { items: ArticleAssignmentOption[]; pagination: z.infer<typeof pagination> },
+          ArticleAssignmentQuery
         >({
           keepUnusedDataFor: 0,
-          query: ({ reservationId, q, ...query }) => ({
+          query: ({ target, q, ...query }) => ({
             method: "GET",
-            path: assignmentPath(reservationId),
+            path: assignmentPath(target),
             query: { ...query, ...(q ? { q } : {}) },
           }),
-          transformResponse: (wire: unknown) => {
+          transformResponse: (wire: unknown, _meta, query) => {
             const result = z
               .object({
                 success: z.literal(true),
                 data: z.array(assignmentOption).max(24),
-                meta: z.object({ pagination }),
+                meta: z.object({ pagination, shared_catalog: z.object({central_available: z.boolean()}).optional() }),
               })
               .parse(wire);
+            if (
+              articleAudienceViewEnabled() &&
+              result.data.some((item) => item.content_language !== query.language)
+            )
+              throw new Error("Article assignment audience mismatch.");
             return { items: result.data, pagination: result.meta.pagination };
           },
         }),
-        setDoctorArticleAssignment: builder.mutation<
+        setArticleAssignment: builder.mutation<
           { article_id: string; assigned: boolean },
-          { reservationId: string; articleId: string; assigned: boolean }
+          {
+            target: Exclude<ArticleAssignmentTarget, { kind: "draft" }>;
+            articleId: string;
+            assigned: boolean;
+          }
         >({
-          query: ({ reservationId, articleId, assigned }) => ({
+          query: ({ target, articleId, assigned }) => ({
             method: "PUT",
-            path: assignmentPath(reservationId) + "/" + id.parse(articleId),
+            path: assignmentPath(target) + "/" + id.parse(articleId),
             body: { assigned },
           }),
           transformResponse: (wire: unknown, _meta, input) =>
@@ -344,10 +444,11 @@ export const {
   usePatientArticlesQuery,
   usePatientArticleQuery,
   usePatientArticleCategoriesQuery,
+  usePatientArticleDocumentsQuery,
   useArticleBookmarksQuery,
   useSaveArticleBookmarkMutation,
-  useDoctorArticleAssignmentsQuery,
-  useSetDoctorArticleAssignmentMutation,
+  useArticleAssignmentOptionsQuery,
+  useSetArticleAssignmentMutation,
 } = createPatientArticleApi(checkupinoApi);
 
 // Patient-only inert rendering. Staff image URLs and arbitrary remote images never reach the DOM.

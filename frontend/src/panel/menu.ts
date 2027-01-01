@@ -1,6 +1,8 @@
 import { manifestRouteHref, visibleManifestNavigation, type ManifestActor } from "../core";
 import { educationSection, educationSections } from "../modules/checkupino/education/sections";
 import { adminProductRegistry } from "./registry";
+import { isCentralHospitalDirectoryRoute } from "../modules/checkupino/manifest";
+import { canManageSmsTemplates } from "../modules/checkupino/settings/smsTemplates";
 
 const questionnaireCreatePath = "/questionnaires/0";
 const intakeEditorLink = questionnaireCreatePath + "?type=intake";
@@ -18,13 +20,15 @@ export interface ProductAdminMenuItem {
 
 export const createProductAdminMenuItems = (
   actor: ManifestActor,
+  hospitalSite = false,
 ): readonly ProductAdminMenuItem[] => {
   const routesById = new Map(adminProductRegistry.routes.map((route) => [route.id, route]));
   const productItems: ProductAdminMenuItem[] = visibleManifestNavigation(
     adminProductRegistry,
     actor,
   )
-    .filter((item) => item.section === "product" && item.routeId)
+    .filter((item) => item.section === "product" && item.routeId &&
+      (!hospitalSite || !isCentralHospitalDirectoryRoute(item.routeId)))
     .map((item) => {
       const route = routesById.get(item.routeId!);
       if (!route) throw new Error(`Missing registered route for navigation "${item.id}".`);
@@ -38,6 +42,21 @@ export const createProductAdminMenuItems = (
     });
 
   if (productItems.length === 0) return [];
+  if (hospitalSite ? actor.roles.includes("admin") : actor.roles.includes("root-admin")) {
+    const appearance = routesById.get("admin.site-appearance");
+    if (!appearance) throw new Error("Missing hospital appearance route.");
+    productItems.push({
+      id: "hospital-site-appearance",
+      icon: "ri-settings-3-line",
+      label: appearance.titleKey,
+      link: manifestRouteHref("/", appearance),
+    });
+  }
+  if (canManageSmsTemplates(actor.roles, hospitalSite)) {
+    const sms = routesById.get("admin.sms-templates");
+    if (!sms) throw new Error("Missing SMS templates route.");
+    productItems.push({ id: "admin-sms-templates", icon: "ri-message-2-line", label: sms.titleKey, link: manifestRouteHref("/", sms) });
+  }
   if (actor.roles.includes("doctor")) {
     const profileRoute = routesById.get("user.profile");
     if (!profileRoute) throw new Error("Missing owner profile route.");
@@ -136,7 +155,7 @@ export const createProductAdminMenuItems = (
       id: "settings",
       label: "navigation.settings",
       icon: "ri-settings-3-line",
-      ids: ["admin-general-settings", "admin-upload-limits"],
+      ids: ["admin-general-settings", "admin-upload-limits", "hospital-site-appearance", "admin-sms-templates"],
     },
   ];
   const emitted = new Set<string>();

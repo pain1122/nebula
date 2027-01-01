@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createInstance } from "i18next";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import ar from "../locales/ar.json";
 import en from "../locales/en.json";
 import fa from "../locales/fa.json";
 import PatientArticles from "../pages/PatientArticles";
@@ -34,6 +35,7 @@ it("accepts complete long published text through the patient parser and renderer
 const state = vi.hoisted(() => ({
   list: vi.fn<(...args: unknown[]) => unknown>(),
   detail: vi.fn<(...args: unknown[]) => unknown>(),
+  documents: vi.fn<(...args: unknown[]) => unknown>(),
   suggestions: vi.fn<(...args: unknown[]) => unknown>(),
   roles: ["patient"],
 }));
@@ -47,6 +49,7 @@ vi.mock("../modules/checkupino/patientArticles/api", async (original) => ({
   ...(await original<typeof import("../modules/checkupino/patientArticles/api")>()),
   usePatientArticlesQuery: state.list,
   usePatientArticleQuery: state.detail,
+  usePatientArticleDocumentsQuery: state.documents,
   useArticleBookmarksQuery: () => ({
     currentData: { owner_id: 8, article_ids: [], limit: 1000 },
     isFetching: false,
@@ -60,6 +63,11 @@ vi.mock("../modules/checkupino/patientArticles/api", async (original) => ({
     })),
     isFetching: false,
   }),
+}));
+vi.mock("../modules/checkupino/content/PdfFlipbook", () => ({
+  default: ({ source }: { source: { title: string } }) => (
+    <div data-testid="article-book">{source.title}</div>
+  ),
 }));
 const articleId = "01k7g3sjhb0000000000000001",
   versionId = "01k7g3sjhb0000000000000002",
@@ -96,10 +104,10 @@ async function view(path = "/my/articles", locale = "en") {
   await i18n.use(initReactI18next).init({
     lng: locale,
     fallbackLng: "en",
-    resources: { en: { translation: en }, fa: { translation: fa } },
+    resources: { en: { translation: en }, fa: { translation: fa }, ar: { translation: ar } },
     interpolation: { escapeValue: false },
   });
-  return render(
+  const rendered = render(
     <I18nextProvider i18n={i18n}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
@@ -109,6 +117,7 @@ async function view(path = "/my/articles", locale = "en") {
       </MemoryRouter>
     </I18nextProvider>,
   );
+  return { ...rendered, i18n };
 }
 beforeEach(() => {
   state.roles = ["patient"];
@@ -124,11 +133,229 @@ beforeEach(() => {
     isError: false,
     refetch: vi.fn<() => void>(),
   });
+  state.documents.mockReset().mockReturnValue({ currentData: [], isError: false });
   state.suggestions.mockReset().mockReturnValue({
     currentData: { state: "unavailable", items: [] },
     isFetching: false,
     isError: false,
   });
+});
+
+it("renders the automatically opened released booklet after the table of contents", async () => {
+  vi.stubEnv("VITE_EDITORIAL_PDF_READER", "1");
+  state.detail.mockReturnValue({
+    currentData: { ...detail, body_html: "<h2>Reading section</h2><p>Published body.</p>" },
+    isFetching: false,
+    isError: false,
+    refetch: vi.fn<() => void>(),
+  });
+  const pdfBytes = new TextEncoder().encode("%PDF-1.4");
+  const pdfPath =
+    "/api/my/articles/" +
+    articleId +
+    "/documents/" +
+    assetId +
+    "?version_id=" +
+    versionId +
+    "&release_id=" +
+    categoryId +
+    "&language=en";
+  state.documents.mockReturnValue({
+    currentData: [
+      {
+        id: assetId,
+        title: "Released booklet",
+        size_bytes: pdfBytes.length,
+        content_path: pdfPath,
+      },
+    ],
+    isError: false,
+  });
+  const fetchMock = vi.fn<typeof fetch>().mockImplementation(
+    async () =>
+      new Response(pdfBytes, {
+        headers: { "Content-Type": "application/pdf", "Content-Length": String(pdfBytes.length) },
+      }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  try {
+    const { container } = await view("/my/articles/" + articleId);
+    const heading = screen.getByRole("heading", { name: detail.title, level: 1 });
+    expect(heading).toHaveClass("h4");
+    const viewer = screen.getByRole("region", { name: "Educational booklets" });
+    const contents = screen.getByRole("navigation", { name: "Table of contents" });
+    expect(contents.nextElementSibling).toBe(viewer);
+    const disclosure = contents.querySelector("details");
+    expect(disclosure?.open).toBe(false);
+    fireEvent.click(contents.querySelector("summary")!);
+    expect(disclosure?.open).toBe(true);
+    fireEvent.click(contents.querySelector("summary")!);
+    expect(disclosure?.open).toBe(false);
+    expect(await screen.findByTestId("article-book")).toHaveTextContent("Released booklet");
+    expect(within(viewer).queryByRole("button")).toBeNull();
+    expect(screen.getByText("Published summary")).toBeVisible();
+    expect(screen.getByText("Published body.")).toBeVisible();
+    expect(screen.queryByText("Actual author")).not.toBeInTheDocument();
+    expect(
+      container.querySelector("[aria-label='" + en["patientArticles.noImage"] + "']"),
+    ).toBeInTheDocument();
+    expect(state.documents).toHaveBeenCalledWith(
+      { id: articleId, versionId, language: "en" },
+      expect.objectContaining({ refetchOnMountOrArgChange: true }),
+    );
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining(pdfPath),
+      expect.objectContaining({ credentials: "include", cache: "no-store", redirect: "error" }),
+    );
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});
+
+it("does not request or render the booklet when the editorial reader gate is off", async () => {
+  vi.stubEnv("VITE_EDITORIAL_PDF_READER", "0");
+  try {
+    await view("/my/articles/" + articleId);
+    expect(screen.getByRole("heading", { name: detail.title, level: 1 })).toBeVisible();
+    expect(screen.getByText("Published body.")).toBeVisible();
+    expect(state.documents).not.toHaveBeenCalled();
+    expect(screen.queryByRole("region", { name: "Educational booklets" })).toBeNull();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it("keeps the first audience when switching the panel before touching the reader selector", async () => {
+  vi.stubEnv("VITE_ARTICLE_AUDIENCE_VIEW", "1");
+  sessionStorage.removeItem("checkupino.articleAudience.v1");
+  try {
+    const rendered = await view();
+    await act(async () => {
+      await rendered.i18n.changeLanguage("ar");
+    });
+    expect(state.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ language: "en", label_language: "ar" }),
+      expect.anything(),
+    );
+    expect(screen.getByRole("combobox", { name: ar["patientArticles.audience"] })).toHaveValue(
+      "en",
+    );
+  } finally {
+    sessionStorage.removeItem("checkupino.articleAudience.v1");
+    vi.unstubAllEnvs();
+  }
+});
+
+it("uses the panel locale for article content and ignores the obsolete audience preference", async () => {
+  vi.stubEnv("VITE_ARTICLE_AUDIENCE_VIEW", "1");
+  vi.stubEnv("VITE_ARTICLE_LANGUAGE_PRESENCE", "1");
+  sessionStorage.setItem("checkupino.articleAudience.v1", "fa");
+  try {
+    const rendered = await view(`/my/articles?category_id=${categoryId}&page=2`);
+    expect(state.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ language: "en", label_language: "en" }),
+      expect.anything(),
+    );
+    expect(document.querySelector("[data-article-audience-view]")).toBeNull();
+    await act(async () => {
+      await rendered.i18n.changeLanguage("ar");
+    });
+    await waitFor(() =>
+      expect(state.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ language: "ar", label_language: "ar" }),
+        expect.anything(),
+      ),
+    );
+    expect(state.list.mock.calls.at(-1)?.[0]).not.toHaveProperty("category_id");
+    expect(document.querySelector("[data-article-audience-view]")).toBeNull();
+  } finally {
+    sessionStorage.removeItem("checkupino.articleAudience.v1");
+    vi.unstubAllEnvs();
+  }
+});
+
+it("switches only the article audience to Arabic, resets incompatible archive filters, and rejects fallback responses", async () => {
+  vi.stubEnv("VITE_ARTICLE_AUDIENCE_VIEW", "1");
+  sessionStorage.removeItem("checkupino.articleAudience.v1");
+  const arabic = { ...card, title: "عنوان المقال", content_language: "ar" as const };
+  const labels = { en: "English display label", fa: "Farsi display label", ar: "التغذية" };
+  state.list.mockImplementation((query) => ({
+    currentData: {
+      items: [
+        (query as { language: string }).language === "ar"
+          ? {
+              ...arabic,
+              categories: [
+                {
+                  id: categoryId,
+                  label: labels[(query as { label_language: keyof typeof labels }).label_language],
+                },
+              ],
+            }
+          : card,
+      ],
+      pagination: page,
+    },
+    isFetching: false,
+    isError: false,
+    refetch: vi.fn<() => void>(),
+  }));
+  try {
+    const rendered = await view(`/my/articles?category_id=${categoryId}&page=2`);
+    const selector = screen.getByRole("combobox", { name: en["patientArticles.audience"] });
+    fireEvent.change(selector, { target: { value: "ar" } });
+    expect(state.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ language: "ar", per_page: 20 }),
+      expect.anything(),
+    );
+    const request = state.list.mock.calls.at(-1)?.[0];
+    expect(request).not.toHaveProperty("category_id");
+    expect(screen.getByText("عنوان المقال").closest("article")).toHaveAttribute("dir", "rtl");
+    expect(screen.queryByText("Published title")).not.toBeInTheDocument();
+    expect(screen.getByText("English display label")).toBeInTheDocument();
+    await act(async () => {
+      await rendered.i18n.changeLanguage("fa");
+    });
+    expect(state.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ language: "ar", label_language: "fa" }),
+      expect.anything(),
+    );
+    expect(screen.getByText("Farsi display label")).toBeInTheDocument();
+    expect(screen.queryByText("English display label")).not.toBeInTheDocument();
+    await act(async () => {
+      await rendered.i18n.changeLanguage("ar");
+    });
+    expect(screen.getByText("التغذية")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: ar["patientArticles.audience"] })).toHaveValue(
+      "ar",
+    );
+    expect(state.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ language: "ar", label_language: "ar" }),
+      expect.anything(),
+    );
+    const wire = { success: true, data: [arabic], meta: { pagination: page } };
+    expect(parsePatientArticlePage(wire, "ar").items[0].content_language).toBe("ar");
+    expect(() => parsePatientArticlePage(wire, "fa")).toThrow(/audience mismatch/);
+    expect(() =>
+      parsePatientArticlePage({ ...wire, data: [{ ...arabic, fallback_used: true }] }, "ar"),
+    ).toThrow(/audience mismatch/);
+    expect(() =>
+      parsePatientArticle(
+        {
+          success: true,
+          data: { ...detail, ...arabic, related: { category_id: null, items: [card] } },
+        },
+        "ar",
+      ),
+    ).toThrow(/audience mismatch/);
+    expect(
+      patientImageUrl(imagePath.replace("language=en", "language=ar"), articleId, versionId, "ar"),
+    ).toContain("language=ar");
+  } finally {
+    sessionStorage.removeItem("checkupino.articleAudience.v1");
+    vi.unstubAllEnvs();
+  }
 });
 
 describe("Saved and personal archives", () => {
@@ -144,7 +371,12 @@ describe("Saved and personal archives", () => {
     expect(actions).toContainElement(
       screen.getByRole("button", { name: en["patientArticles.save"] }),
     );
-    expect(read.closest(".row")).toHaveClass("row-cols-2", "row-cols-md-4", "row-cols-xl-5");
+    expect(read.closest(".row")).toHaveClass(
+      "row-cols-1",
+      "row-cols-md-2",
+      "row-cols-lg-3",
+      "row-cols-xl-4",
+    );
   });
 
   it("searches the full category picker and keeps the selected archive scope", async () => {
@@ -368,7 +600,7 @@ describe("retained patient blog views", () => {
     expect(screen.getByRole("figure", { name: "Image unavailable" })).toBeVisible();
     expect(screen.queryByText("Add New")).not.toBeInTheDocument();
   });
-  it("centers the cover and stacks author details above the article body", async () => {
+  it("centers the cover and omits redundant metadata above the article body", async () => {
     state.detail.mockReturnValue({
       currentData: {
         ...detail,
@@ -379,12 +611,11 @@ describe("retained patient blog views", () => {
     });
     await view(`/my/articles/${articleId}?q=heart`);
     const cover = screen.getByRole("img", { name: "Article cover" });
-    const author = screen.getByText("Actual author").closest("aside");
+    expect(screen.queryByText("Actual author")).not.toBeInTheDocument();
     const body = screen.getByText("Published body.").closest(".patient-article-body");
     expect(cover.parentElement).toHaveClass("justify-content-center");
-    expect(cover.parentElement?.nextElementSibling).toBe(author);
-    expect(author?.nextElementSibling).toBe(body);
-    expect(author).not.toHaveClass("col-lg-3");
+    expect(cover.parentElement?.nextElementSibling).toBe(body);
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Table of contents" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to articles" })).toHaveAttribute(
       "href",
@@ -405,6 +636,8 @@ describe("retained patient blog views", () => {
     });
     await view(`/my/articles/${articleId}`);
     const contents = screen.getByRole("navigation", { name: "فهرست مطالب" });
+    expect(contents.querySelector("details")?.open).toBe(false);
+    fireEvent.click(contents.querySelector("summary")!);
     expect(contents.closest("[dir]")).toHaveAttribute("dir", "rtl");
     expect(screen.getByRole("link", { name: "تندرستی" })).toHaveAttribute(
       "href",
@@ -445,6 +678,31 @@ describe("retained patient blog views", () => {
     fireEvent.error(screen.getByRole("img", { name: "Published cover" }));
     expect(screen.getByRole("figure", { name: "Image unavailable" })).toBeVisible();
     expect(screen.queryByRole("img", { name: "Published cover" })).not.toBeInTheDocument();
+  });
+  it.each(["admin", "root-admin"])(
+    "allows %s published reading without patient personal operations",
+    async (role) => {
+      state.roles = [role];
+      const first = await view();
+      expect(await screen.findByText("Published title")).toBeVisible();
+      expect(screen.queryByRole("button", { name: /save/i })).toBeNull();
+      expect(
+        state.suggestions.mock.calls.every(([, opts]) => (opts as { skip: boolean }).skip),
+      ).toBe(true);
+      first.unmount();
+      await view("/my/articles/" + articleId);
+      expect(await screen.findByText("Published body.")).toBeVisible();
+      expect(screen.queryByRole("button", { name: /save/i })).toBeNull();
+      expect(
+        state.suggestions.mock.calls.every(([, opts]) => (opts as { skip: boolean }).skip),
+      ).toBe(true);
+    },
+  );
+  it("refuses staff personalized article query strings", async () => {
+    state.roles = ["admin"];
+    await view("/my/articles?bookmarked=1");
+    expect(screen.getByRole("alert")).toHaveTextContent("You do not have access");
+    expect(state.list.mock.calls.every(([, opts]) => (opts as { skip: boolean }).skip)).toBe(true);
   });
   it("does not mount patient query consumers for other roles", async () => {
     state.roles = ["doctor"];

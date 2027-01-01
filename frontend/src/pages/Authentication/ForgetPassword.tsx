@@ -30,6 +30,7 @@ import { userForgetPassword } from "../../slices/auth/forgetpwd/thunk";
 // import images
 // import profile from "../../assets/images/bg.png";
 import logoLight from "../../assets/images/logo-light.png";
+import { SiteLogo, SiteSlogan, useSiteBrand } from "../../modules/checkupino/settings/SiteAppearance";
 import ParticlesAuth from "../AuthenticationInner/ParticlesAuth";
 import { createSelector } from "reselect";
 import type { AppDispatch } from "../../store";
@@ -42,6 +43,7 @@ type Navigate = (path: string) => void;
 
 const ForgetPasswordPage = (props: any) => {
   const { t } = useTranslation();
+  const { brand, text } = useSiteBrand();
   const dispatch: any = useDispatch();
 
   const validation: any = useFormik({
@@ -69,11 +71,11 @@ const ForgetPasswordPage = (props: any) => {
 
   useEffect(() => {
     const previousTitle = document.title;
-    document.title = t("product.forgot.pageTitle");
+    document.title = text(t("product.forgot.pageTitle"));
     return () => {
       document.title = previousTitle;
     };
-  }, [t]);
+  }, [t, brand]);
 
   return (
     <ParticlesAuth>
@@ -84,10 +86,10 @@ const ForgetPasswordPage = (props: any) => {
               <div className="text-center mt-sm-5 mb-4 text-white-50">
                 <div>
                   <Link to="/" className="d-inline-block auth-logo">
-                    <img src={logoLight} alt={t("product.brand")} height="20" />
+                    <SiteLogo fallback={logoLight} height={54} dark />
                   </Link>
                 </div>
-                <p className="mt-3 fs-15 fw-medium">{t("product.auth.logoTagline")}</p>
+                <p className="mt-3 fs-15 fw-medium"><SiteSlogan /></p>
               </div>
             </Col>
           </Row>
@@ -98,7 +100,7 @@ const ForgetPasswordPage = (props: any) => {
                 <CardBody className="p-4">
                   <div className="text-center mt-2">
                     <h5 className="text-primary">{t("product.forgot.title")}</h5>
-                    <p className="text-muted">{t("product.forgot.intro")}</p>
+                    <p className="text-muted">{text(t("product.forgot.intro"))}</p>
 
                     <i className="ri-mail-send-line display-5 text-success mb-3"></i>
                   </div>

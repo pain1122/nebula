@@ -19,11 +19,17 @@ import {
   type TermKind,
 } from "../../../modules/checkupino/content/api";
 import {
+  normalizeProductLocale,
   formatProductTimestamp,
   formatProductNumber,
 } from "../../../modules/checkupino/preferences/localization";
 import { articleRichHtml } from "./articleRichHtml";
 import { ArticleContents } from "../../../modules/checkupino/content/ArticleContents";
+import {
+  articleLanguages,
+  articleDirection,
+  type ArticleLanguage,
+} from "../../../modules/checkupino/content/audience";
 import {
   indexArticleHeadings,
   withoutSapibaContents,
@@ -132,7 +138,7 @@ export function PageButtons({
   readonly disabled?: boolean;
 }) {
   const { t, i18n } = useTranslation();
-  const lang = i18n.resolvedLanguage === "fa" ? "fa" : "en";
+  const lang = normalizeProductLocale(i18n.resolvedLanguage);
   if (!page) return null;
   return (
     <div
@@ -170,28 +176,35 @@ export function ContentDate({ value }: { readonly value: string | null }) {
   const stamp = contentDate(value);
   return (
     <bdi>
-      {stamp ? formatProductTimestamp(stamp, i18n.resolvedLanguage === "fa" ? "fa" : "en") : "—"}
+      {stamp ? formatProductTimestamp(stamp, normalizeProductLocale(i18n.resolvedLanguage)) : "—"}
     </bdi>
   );
 }
 export function Preview({
   version,
   initialLanguage,
+  audienceOnly = false,
   sourceThumbnail,
   sapibaImported,
 }: {
   readonly version: Pick<
     ArticleVersion,
-    "translations" | "health_references" | "source_links" | "presentation"
+    "translations" | "health_references" | "source_links" | "presentation" | "audience_language"
   >;
-  readonly initialLanguage?: "en" | "fa";
+  readonly initialLanguage?: ArticleLanguage;
+  readonly audienceOnly?: boolean;
   readonly sourceThumbnail?: ReturnType<typeof importedThumbnail>;
   readonly sapibaImported?: boolean;
 }) {
   const { t, i18n } = useTranslation();
-  const preferred = i18n.resolvedLanguage === "fa" ? "fa" : "en";
-  const [choice, setChoice] = useState<"en" | "fa">(initialLanguage ?? preferred);
-  const lang = version.translations[choice] ? choice : choice === "en" ? "fa" : "en";
+  const preferred = normalizeProductLocale(i18n.resolvedLanguage);
+  const [choice, setChoice] = useState<ArticleLanguage>(initialLanguage ?? preferred);
+  const lang =
+    audienceOnly && version.audience_language
+      ? version.audience_language
+      : version.translations[choice]
+        ? choice
+        : (articleLanguages.find((language) => !!version.translations[language]) ?? preferred);
   const text = version.translations[lang];
   const thumbnail = version.presentation?.thumbnail;
   const cover = thumbnail
@@ -227,24 +240,33 @@ export function Preview({
           <span className="d-block small">{t("content.schedule.preferenceHint")}</span>
         </p>
       ) : null}
-      <div className="d-flex flex-wrap gap-2 mb-3">
-        {(["en", "fa"] as const).map((key) => (
-          <button
-            key={key}
-            type="button"
-            className={lang === key ? "btn btn-sm btn-primary" : "btn btn-sm btn-light"}
-            disabled={!version.translations[key]}
-            onClick={() => setChoice(key)}
-          >
-            {t(`content.language.${key}`)}
-          </button>
-        ))}
-      </div>
+      {!audienceOnly && (
+        <div className="d-flex flex-wrap gap-2 mb-3">
+          {articleLanguages
+            .filter((key) => key !== "ar" || version.audience_language || version.translations.ar)
+            .map((key) => (
+              <button
+                key={key}
+                type="button"
+                className={lang === key ? "btn btn-sm btn-primary" : "btn btn-sm btn-light"}
+                disabled={!version.translations[key]}
+                onClick={() => setChoice(key)}
+              >
+                {t(`content.language.${key}`)}
+              </button>
+            ))}
+        </div>
+      )}
+      {audienceOnly && version.audience_language ? (
+        <p className="text-muted small">
+          {t("content.audience.label")}: {t(`content.language.${version.audience_language}`)}
+        </p>
+      ) : null}
       <p className="text-muted small">
         {t("content.previewLanguage", { language: t(`content.language.${lang}`) })}
       </p>
       {text ? (
-        <article dir={lang === "fa" ? "rtl" : "ltr"} lang={lang} className="text-break">
+        <article dir={articleDirection(lang)} lang={lang} className="text-break">
           <h4>{text.title || t("content.untitled")}</h4>
           {cover ? (
             <img
@@ -388,7 +410,7 @@ export const velzonSelectTheme = {
     ...defaultTheme.colors,
     neutral0: "var(--vz-secondary-bg)",
     neutral5: "var(--vz-tertiary-bg)",
-    neutral10: "var(--vz-tertiary-bg)",
+    neutral10: "color-mix(in srgb, var(--vz-primary) 13%, var(--vz-secondary-bg))",
     neutral20: "var(--vz-border-color)",
     neutral30: "var(--vz-border-color)",
     neutral40: "var(--vz-secondary-color)",
@@ -396,8 +418,9 @@ export const velzonSelectTheme = {
     neutral60: "var(--vz-body-color)",
     neutral80: "var(--vz-body-color)",
     primary: "var(--vz-primary)",
-    primary25: "var(--vz-tertiary-bg)",
-    primary50: "var(--vz-tertiary-bg)",
+    primary25: "color-mix(in srgb, var(--vz-primary) 12%, var(--vz-secondary-bg))",
+    primary50: "color-mix(in srgb, var(--vz-primary) 28%, var(--vz-secondary-bg))",
+    primary75: "color-mix(in srgb, var(--vz-primary) 60%, var(--vz-secondary-bg))",
   },
 };
 
@@ -409,6 +432,7 @@ export function TaxonomyPicker({
   max = 30,
   excluded,
   parentPicker = false,
+  ajaxPicker = false,
 }: {
   readonly selected: ArticleTerm[];
   readonly onChange: (value: ArticleTerm[]) => void;
@@ -417,25 +441,34 @@ export function TaxonomyPicker({
   readonly max?: number;
   readonly excluded?: string;
   readonly parentPicker?: boolean;
+  readonly ajaxPicker?: boolean;
 }) {
   const { t, i18n } = useTranslation();
-  const lang = i18n.resolvedLanguage === "fa" ? "fa" : "en";
+  const lang = normalizeProductLocale(i18n.resolvedLanguage);
   const [kind, setKind] = useState<TermKind>(fixedKind ?? "category");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [requestSearch, setRequestSearch] = useState("");
+  const insideDropdown = parentPicker || ajaxPicker;
+  const searchPending = ajaxPicker && requestSearch !== search;
+  useEffect(() => {
+    if (!ajaxPicker) return;
+    const timer = setTimeout(() => setRequestSearch(search), 250);
+    return () => clearTimeout(timer);
+  }, [ajaxPicker, search]);
   const [parentOptions, setParentOptions] = useState<ArticleTerm[]>([]);
   const [seenPage, setSeenPage] = useState<Page<ArticleTerm>>();
   const query = {
     kind: fixedKind ?? kind,
-    q: search,
+    q: ajaxPicker ? requestSearch : search,
     page,
-    per_page: parentPicker ? 50 : 10,
+    per_page: ajaxPicker ? 30 : parentPicker ? 50 : 10,
     active: "1",
   };
-  const result = useContent("/api/admin/article-taxonomies", query, (wire) =>
+  const result = useContent(searchPending ? null : "/api/admin/article-taxonomies", query, (wire) =>
     parsePage(wire, (row) => termSchema.parse(row)),
   );
-  if (parentPicker && result.data && result.data !== seenPage) {
+  if (insideDropdown && result.data && result.data !== seenPage) {
     const terms = result.data.data;
     setSeenPage(result.data);
     setParentOptions((old) =>
@@ -443,7 +476,11 @@ export function TaxonomyPicker({
     );
   }
   const prefix = fixedKind ? "content-picker-" + fixedKind : "content-picker";
-  const options = parentPicker ? (result.error ? [] : parentOptions) : (result.data?.data ?? []);
+  const options = insideDropdown
+    ? result.error || searchPending
+      ? []
+      : parentOptions
+    : (result.data?.data ?? []);
   const available = options.filter(
     (term: ArticleTerm) =>
       term.id !== excluded &&
@@ -452,7 +489,11 @@ export function TaxonomyPicker({
       term.currently_active !== false,
   );
   return (
-    <fieldset disabled={disabled} data-taxonomy-parent-picker={parentPicker || undefined}>
+    <fieldset
+      disabled={disabled}
+      data-taxonomy-parent-picker={parentPicker || undefined}
+      data-taxonomy-ajax-picker={ajaxPicker || undefined}
+    >
       {!fixedKind ? (
         <div className="mb-3">
           <label className="form-label" htmlFor={prefix + "-kind"}>
@@ -479,21 +520,28 @@ export function TaxonomyPicker({
         inputId={prefix + "-search"}
         instanceId={prefix}
         classNamePrefix="react-select"
-        theme={parentPicker ? velzonSelectTheme : undefined}
+        className={ajaxPicker ? "js-example-data-array" : undefined}
+        theme={velzonSelectTheme}
+        styles={{
+          option: (base: Record<string, unknown>, state: { isSelected: boolean }) =>
+            state.isSelected ? { ...base, color: "var(--site-accent-text, #fff)" } : base,
+        }}
         isMulti
-        isRtl={lang === "fa"}
+        isRtl={lang !== "en"}
         isDisabled={disabled}
-        isLoading={result.busy}
+        isLoading={result.busy || searchPending}
         options={available}
         value={selected}
         getOptionValue={(term: ArticleTerm) => term.id}
-        getOptionLabel={(term: ArticleTerm) => localizedText(term.labels, lang)}
+        getOptionLabel={(term: ArticleTerm) =>
+          localizedText(term.display_labels ?? term.labels, lang)
+        }
         formatOptionLabel={(term: ArticleTerm) => (
           <div className="text-break">
-            <bdi>{localizedText(term.labels, lang)}</bdi>
-            {term.labels.en && term.labels.fa ? (
+            <bdi>{localizedText(term.display_labels ?? term.labels, lang)}</bdi>
+            {(term.display_labels ?? term.labels).en && (term.display_labels ?? term.labels).fa ? (
               <small className="d-block text-muted">
-                <bdi>{term.labels[lang === "en" ? "fa" : "en"]}</bdi>
+                <bdi>{(term.display_labels ?? term.labels)[lang === "en" ? "fa" : "en"]}</bdi>
               </small>
             ) : null}
           </div>
@@ -507,16 +555,21 @@ export function TaxonomyPicker({
           }
         }}
         onMenuScrollToBottom={
-          parentPicker
+          insideDropdown
             ? () => {
                 const pagination = result.data?.pagination;
-                if (!result.busy && pagination && page < Math.min(10000, pagination.last_page)) {
+                if (
+                  !searchPending &&
+                  !result.busy &&
+                  pagination &&
+                  page < Math.min(10000, pagination.last_page)
+                ) {
                   setPage(page + 1);
                 }
               }
             : undefined
         }
-        captureMenuScroll={parentPicker || undefined}
+        captureMenuScroll={insideDropdown || undefined}
         inputValue={search}
         filterOption={null}
         isOptionDisabled={(term: ArticleTerm) =>
@@ -525,15 +578,16 @@ export function TaxonomyPicker({
         closeMenuOnSelect={parentPicker}
         menuPlacement="auto"
         placeholder={t("content.selectTerms")}
+        loadingMessage={() => t("adminReservations.loading")}
         noOptionsMessage={() => t("content.emptyTerms")}
       />
-      <ContentState busy={result.busy} error={result.error} />
+      <ContentState busy={!ajaxPicker && result.busy} error={result.error} />
       {result.error ? (
         <button type="button" className="btn btn-light mt-2" onClick={result.refresh}>
           {t("adminReservations.refresh")}
         </button>
       ) : null}
-      {parentPicker ? null : (
+      {insideDropdown ? null : (
         <PageButtons
           page={result.data?.pagination}
           onPage={setPage}

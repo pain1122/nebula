@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useSiteBrand } from "../../modules/checkupino/settings/SiteAppearance";
 import { Col, Container, Row } from "reactstrap";
 import Widget from "./Widgets";
 import BestSellingProducts from "./BestSellingProducts";
@@ -13,15 +14,16 @@ import TopSellers from "./TopSellers";
 
 const DashboardEcommerce = () => {
   const { t } = useTranslation();
+  const { brand, text } = useSiteBrand();
 
   useEffect(() => {
     const previousTitle = document.title;
-    document.title = t("product.dashboard.pageTitle");
+    document.title = text(t("product.dashboard.pageTitle"));
 
     return () => {
       document.title = previousTitle;
     };
-  }, [t]);
+  }, [t, brand]);
 
   const [rightColumn, setRightColumn] = useState<boolean>(true);
   const toggleRightColumn = () => {

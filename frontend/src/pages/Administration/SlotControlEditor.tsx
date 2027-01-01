@@ -98,7 +98,7 @@ export default function SlotControlEditor({
     preview?.items.filter((item) => item.eligible).map((item) => item.currency),
   ).size;
   const formatTime = (value: string) =>
-    new Intl.DateTimeFormat(locale === "fa" ? "fa-IR" : "en-US", {
+    new Intl.DateTimeFormat(locale === "fa" ? "fa-IR" : locale === "ar" ? "ar-EG" : "en-US", {
       timeZone: preview?.period.timezone ?? "UTC",
       year: "numeric",
       month: "2-digit",

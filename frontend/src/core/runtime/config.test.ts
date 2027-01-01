@@ -110,3 +110,11 @@ describe("runtime configuration", () => {
     );
   });
 });
+it("uses the current hospital origin for a shared panel build", () => {
+  const environment = { PROD: true, VITE_BACKEND_URL: "same-origin" };
+  expect(createRuntimeConfig(environment, "https://hospital-a.pishgiri.ir").apiBaseUrl)
+    .toBe("https://hospital-a.pishgiri.ir/api");
+  expect(createRuntimeConfig(environment, "http://hospital-b.localhost:8300").backendOrigin)
+    .toBe("http://hospital-b.localhost:8300");
+  expect(() => createRuntimeConfig(environment, "http://untrusted.example")).toThrow(RuntimeConfigError);
+});

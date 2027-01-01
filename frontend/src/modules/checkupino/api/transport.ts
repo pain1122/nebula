@@ -153,7 +153,7 @@ export const checkupinoTransport = createTransport(createAxiosExecutor(credentia
 
 export const patientArticleImageUrl = (path: string): string => {
   if (
-    !/^\/api\/my\/articles\/[0-7][0-9a-hjkmnp-tv-z]{25}\/media\/[0-7][0-9a-hjkmnp-tv-z]{25}\?version_id=[0-7][0-9a-hjkmnp-tv-z]{25}&language=(?:en|fa)$/.test(
+    !/^\/api\/my\/articles\/(?:h[0-7][0-9a-hjkmnp-tv-z]{25}_)?[0-7][0-9a-hjkmnp-tv-z]{25}\/media\/(?:h[0-7][0-9a-hjkmnp-tv-z]{25}_)?[0-7][0-9a-hjkmnp-tv-z]{25}\?version_id=(?:h[0-7][0-9a-hjkmnp-tv-z]{25}_)?[0-7][0-9a-hjkmnp-tv-z]{25}&language=(?:en|fa|ar)$/.test(
       path,
     )
   )

@@ -1,7 +1,12 @@
-import { useState } from "react";
+import { articleAudienceViewEnabled } from "../../../modules/checkupino/patientArticles/audienceView";
+import {
+  bilingualSourceLocale,
+  normalizeProductLocale,
+} from "../../../modules/checkupino/preferences/localization";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Card, CardBody, CardHeader, Col, Row } from "reactstrap";
+import { Card, CardBody, CardHeader, Row } from "reactstrap";
 import DetailBox from "../DetailBox";
 import ArticleEditor from "./ArticleEditor";
 import ArticleSchedule from "./ArticleSchedule";
@@ -11,7 +16,6 @@ import {
   ContentPage,
   ContentState,
   ConfirmContent,
-  EmptyContent,
   PageButtons,
   Preview,
   useContent,
@@ -37,6 +41,14 @@ import {
 import { Dialog } from "../../../modules/checkupino/overlays";
 import { useDirectAction } from "../../../modules/checkupino/content/useDirectAction";
 import { sourceThumbnail } from "../../../modules/checkupino/content/media";
+import {
+  parseServerTableQuery,
+  serializeServerTableQuery,
+  ServerDataTable,
+  type ServerTableColumnDef,
+  type ServerTableEndpointAdapter,
+} from "../../../modules/checkupino/table";
+import { useSiteAppearance } from "../../../modules/checkupino/settings/SiteAppearance";
 
 function listThumbnail(article: Article, compact = false) {
   const cover = sourceThumbnail(article);
@@ -64,11 +76,11 @@ const states = [
 ] as const;
 export function articleListQuery(parameters: URLSearchParams) {
   const page = Number(parameters.get("page") ?? "1");
-  const per_page = Number(parameters.get("per_page") ?? "12");
+  const per_page = Number(parameters.get("per_page") ?? "20");
   const q = parameters.get("q") ?? "";
   const status = parameters.get("status") ?? "all";
-  const sort = parameters.get("sort") ?? "updated_at";
-  const direction = parameters.get("direction") ?? "desc";
+  const sort = parameters.get("sort_by") ?? parameters.get("sort") ?? "updated_at";
+  const direction = parameters.get("sort_dir") ?? parameters.get("direction") ?? "desc";
   const extra = Object.fromEntries(
     ["author_id", "category_id", "tag_id"].map((key) => [key, parameters.get(key) || undefined]),
   );
@@ -87,39 +99,115 @@ export function articleListQuery(parameters: URLSearchParams) {
     Object.values(extra).every((value) => !value || contentId.safeParse(value).success);
   return { valid, query: { page, per_page, q, status, sort, direction, ...extra } };
 }
+const articleTableAdapter: ServerTableEndpointAdapter<Article> = {
+  defaultPerPage: 20,
+  maxPerPage: 50,
+  getRowIdentifier: (row) => row.id,
+  getRouteIdentifier: (row) => row.id,
+  sortableColumns: {
+    title: "title",
+    slug: "slug",
+    updated_at: "updated_at",
+    created_at: "created_at",
+    id: "id",
+  },
+  filters: {
+    status: { parameter: "status" },
+    author_id: { parameter: "author_id" },
+    category_id: { parameter: "category_id" },
+    tag_id: { parameter: "tag_id" },
+  },
+};
 function ArticleListSession() {
   const { t, i18n } = useTranslation();
-  const lang = i18n.resolvedLanguage === "fa" ? "fa" : "en";
+  const { hospitalSite } = useSiteAppearance();
+  const lang = normalizeProductLocale(i18n.resolvedLanguage);
   const [parameters, setParameters] = useSearchParams();
   const { valid, query } = articleListQuery(parameters);
-  const grid = parameters.get("view") !== "list";
+  const tableQuery = useMemo(() => {
+    const compatible = new URLSearchParams(parameters);
+    if (!compatible.has("sort_by") && compatible.has("sort")) {
+      compatible.set("sort_by", compatible.get("sort")!);
+      compatible.set("sort_dir", compatible.get("direction") ?? "desc");
+    }
+    return parseServerTableQuery(compatible, articleTableAdapter);
+  }, [parameters]);
+  const canonical = serializeServerTableQuery(tableQuery, articleTableAdapter).toString();
+  useEffect(() => {
+    if (valid && parameters.toString() !== canonical) setParameters(canonical, { replace: true });
+  }, [parameters, canonical, valid, setParameters]);
   const result = useContent(
     valid ? "/api/admin/articles" : null,
-    { ...query, language: lang },
+    { ...query, language: articleAudienceViewEnabled() ? lang : bilingualSourceLocale(lang) },
     (wire) => parsePage(wire, (row) => validateArticle(row)),
   );
-  const set = (key: string, value: string) => {
-    const next = new URLSearchParams(parameters);
-    if (value) next.set(key, value);
-    else next.delete(key);
-    if (key !== "page" && key !== "view") next.delete("page");
-    setParameters(next);
-  };
-  const title = (row: ReturnType<typeof validateArticle>) =>
-    localizedText(
-      Object.fromEntries(
-        Object.entries(row.working.translations).map(([key, text]) => [key, text.title]),
-      ),
-      lang,
-    );
+  const paginated = result.data;
+  const columns = useMemo<readonly ServerTableColumnDef<Article>[]>(
+    () => [
+      {
+        id: "title",
+        header: t("content.title"),
+        accessorFn: (row) =>
+          localizedText(
+            Object.fromEntries(
+              Object.entries(row.working.translations).map(([key, text]) => [key, text.title]),
+            ),
+            lang,
+          ),
+        cell: ({ row }) => {
+          const article = row.original;
+          const title = localizedText(
+            Object.fromEntries(
+              Object.entries(article.working.translations).map(([key, text]) => [key, text.title]),
+            ),
+            lang,
+          );
+          return (
+            <Link
+              className="d-flex align-items-center gap-2"
+              to={"/articles/" + article.id + (article.archived_at ? "" : "?edit=1")}
+            >
+              {listThumbnail(article, true)}
+              <bdi>{title === "-" ? t("content.untitled") : title}</bdi>
+            </Link>
+          );
+        },
+      },
+      {
+        id: "state",
+        header: t("content.state"),
+        enableSorting: false,
+        cell: ({ row }) => t("content.state." + row.original.status),
+      },
+      {
+        id: "actor",
+        header: t("content.actor"),
+        enableSorting: false,
+        cell: ({ row }) => <bdi>{row.original.author.name}</bdi>,
+      },
+      {
+        id: "version",
+        header: t("content.version"),
+        enableSorting: false,
+        cell: ({ row }) => row.original.working.version,
+      },
+      {
+        id: "updated_at",
+        accessorKey: "updated_at",
+        header: t("content.updated"),
+        cell: ({ row }) => <ContentDate value={row.original.updated_at} />,
+      },
+    ],
+    [lang, t],
+  );
   return (
     <ContentPage title={t("content.articles")}>
+      {hospitalSite && <p className="text-muted">{t("content.hospitalPublicationScope")}</p>}
       <Card>
         <CardHeader>
-          <div className="d-flex flex-wrap gap-2 align-items-center">
-            <h5 className="card-title mb-0 flex-grow-1">{t("content.articles")}</h5>
+          <div className="d-flex flex-wrap align-items-center gap-2">
+            <h5 className="card-title flex-grow-1 mb-0">{t("content.articles")}</h5>
             <Link className="btn btn-primary" to="/articles/new">
-              <span className="ri-add-line me-1" aria-hidden="true" />
               {t("content.newArticle")}
             </Link>
             <button
@@ -130,258 +218,110 @@ function ArticleListSession() {
             >
               {t("adminReservations.refresh")}
             </button>
+            <button
+              type="button"
+              className="btn btn-light"
+              onClick={() => setParameters({ page: "1", per_page: "20" })}
+            >
+              {t("adminReservations.reset")}
+            </button>
           </div>
-        </CardHeader>
-        <CardBody>
-          <div className="row g-3 mb-3">
-            <div className="col-md-5">
-              <label className="form-label" htmlFor="article-search">
-                {t("content.searchArticles")}
-              </label>
-              <input
-                id="article-search"
-                type="search"
-                className="form-control"
-                maxLength={120}
-                value={query.q}
-                onChange={(e) => set("q", e.target.value)}
-              />
-            </div>
-            <div className="col-md-3">
-              <label className="form-label" htmlFor="article-state">
-                {t("content.state")}
-              </label>
-              <select
-                id="article-state"
-                className="form-select"
-                value={query.status}
-                onChange={(e) => set("status", e.target.value)}
-              >
-                {states.map((state) => (
-                  <option key={state} value={state}>
-                    {t(`content.state.${state}`)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="col-md-2">
-              <label className="form-label" htmlFor="article-sort">
-                {t("content.sort")}
-              </label>
-              <select
-                id="article-sort"
-                className="form-select"
-                value={query.sort}
-                onChange={(e) => set("sort", e.target.value)}
-              >
-                {["updated_at", "created_at", "title", "slug"].map((key) => (
-                  <option key={key} value={key}>
-                    {t(`content.sort.${key}`)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="col-md-2">
-              <label className="form-label" htmlFor="article-direction">
-                {t("content.order")}
-              </label>
-              <select
-                id="article-direction"
-                className="form-select"
-                value={query.direction}
-                onChange={(e) => set("direction", e.target.value)}
-              >
-                <option value="desc">{t("content.descending")}</option>
-                <option value="asc">{t("content.ascending")}</option>
-              </select>
-            </div>
-          </div>
-          <div className="d-flex flex-wrap gap-2 mb-3">
+          <div className="d-flex flex-wrap gap-2 mt-2">
             {["draft", "in_review", "published", "archived"].map((status) => (
               <button
                 key={status}
                 type="button"
                 className="btn btn-sm btn-outline-primary"
                 aria-pressed={query.status === status}
-                onClick={() => set("status", status)}
+                onClick={() =>
+                  setParameters(
+                    serializeServerTableQuery(
+                      { ...tableQuery, page: 1, filters: { ...tableQuery.filters, status } },
+                      articleTableAdapter,
+                    ),
+                  )
+                }
               >
-                {t(`content.state.${status}`)}
+                {t("content.state." + status)}
               </button>
             ))}
-            <button
-              type="button"
-              className="btn btn-sm btn-light"
-              onClick={() => setParameters({})}
-            >
-              {t("adminReservations.reset")}
-            </button>
-            <div className="d-flex gap-2 ms-auto">
-              <button
-                type="button"
-                className={grid ? "btn btn-sm btn-primary" : "btn btn-sm btn-light"}
-                aria-pressed={grid}
-                onClick={() => set("view", "grid")}
-              >
-                {t("content.grid")}
-              </button>
-              <button
-                type="button"
-                className={!grid ? "btn btn-sm btn-primary" : "btn btn-sm btn-light"}
-                aria-pressed={!grid}
-                onClick={() => set("view", "list")}
-              >
-                {t("content.list")}
-              </button>
-            </div>
           </div>
-          <details className="mb-3">
-            <summary>{t("content.advanced")}</summary>
-            <p className="text-muted small mt-2">{t("content.publicIdHint")}</p>
-            <div className="row g-3">
-              {["author_id", "category_id", "tag_id"].map((key) => (
-                <div className="col-md-3" key={key}>
-                  <label className="form-label" htmlFor={`article-filter-${key}`}>
-                    {t(`content.filter.${key}`)}
-                  </label>
-                  <input
-                    id={`article-filter-${key}`}
-                    dir="ltr"
-                    className="form-control"
-                    maxLength={26}
-                    value={parameters.get(key) ?? ""}
-                    onChange={(e) => set(key, e.target.value)}
-                  />
-                </div>
-              ))}
-            </div>
-          </details>
-          {!valid ? (
+        </CardHeader>
+        <CardBody>
+          {!valid && (
             <p role="alert" className="alert alert-warning">
               {t("content.invalidQuery")}
             </p>
-          ) : null}
-          <ContentState busy={result.busy} error={result.error} />
+          )}
+          {result.error ? (
+            <ContentState busy={false} error />
+          ) : (
+            <ServerDataTable
+              adapter={articleTableAdapter}
+              columns={columns}
+              locale={lang}
+              query={tableQuery}
+              onQueryChange={(next) =>
+                setParameters(serializeServerTableQuery(next, articleTableAdapter))
+              }
+              loading={result.busy}
+              onRetry={result.refresh}
+              pageSizeOptions={[10, 20, 50]}
+              result={
+                paginated
+                  ? {
+                      items: paginated.data,
+                      page: {
+                        currentPage: paginated.pagination.current_page,
+                        lastPage: paginated.pagination.last_page,
+                        perPage: paginated.pagination.per_page,
+                        total: paginated.pagination.total,
+                      },
+                    }
+                  : undefined
+              }
+              filterControls={({ filters, setFilter }) => (
+                <>
+                  <div>
+                    <label className="form-label mb-0" htmlFor="article-state">
+                      {t("content.state")}
+                    </label>
+                    <select
+                      id="article-state"
+                      className="form-select"
+                      value={String(filters.status ?? "all")}
+                      onChange={(e) =>
+                        setFilter("status", e.target.value === "all" ? undefined : e.target.value)
+                      }
+                    >
+                      {states.map((state) => (
+                        <option key={state} value={state}>
+                          {t("content.state." + state)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {["author_id", "category_id", "tag_id"].map((key) => (
+                    <div key={key}>
+                      <label className="form-label mb-0" htmlFor={"article-filter-" + key}>
+                        {t("content.filter." + key)}
+                      </label>
+                      <input
+                        id={"article-filter-" + key}
+                        dir="ltr"
+                        className="form-control"
+                        maxLength={26}
+                        value={String(filters[key] ?? "")}
+                        onChange={(e) => setFilter(key, e.target.value || undefined)}
+                      />
+                    </div>
+                  ))}
+                </>
+              )}
+            />
+          )}
         </CardBody>
       </Card>
-      {result.data?.data.length === 0 ? <EmptyContent /> : null}
-      {grid ? (
-        <Row className="g-3" data-article-grid>
-          {result.data?.data.map((row) => (
-            <Col xl={4} md={6} key={row.id}>
-              <Card className="h-100">
-                {listThumbnail(row) ?? (
-                  <div
-                    className="bg-primary-subtle text-primary text-center py-4 rounded-top"
-                    aria-label={t("content.coverPlaceholder")}
-                  >
-                    <span className="display-5 ri-article-line" aria-hidden="true" />
-                  </div>
-                )}
-                <CardBody className="d-flex flex-column">
-                  <div className="d-flex flex-wrap gap-2 mb-3">
-                    <span className="badge bg-primary-subtle text-primary">
-                      {t(`content.state.${row.status}`)}
-                    </span>
-                    <span className="text-muted small d-block mb-2">
-                      {t("content.versionNumber", { version: row.working.version })}
-                    </span>
-                  </div>
-                  <h5>
-                    <Link aria-label={title(row)} to={`/articles/${row.id}`}>
-                      <bdi>{title(row) === "—" ? t("content.untitled") : title(row)}</bdi>
-                    </Link>
-                  </h5>
-                  <p className="text-muted text-break">
-                    <bdi>
-                      {localizedText(
-                        Object.fromEntries(
-                          Object.entries(row.working.translations).map(([key, text]) => [
-                            key,
-                            text.summary,
-                          ]),
-                        ),
-                        lang,
-                      )}
-                    </bdi>
-                  </p>
-                  <div className="d-flex gap-1 flex-wrap mb-3">
-                    {row.working.taxonomy.map((term) => (
-                      <span key={term.id} className="badge bg-light text-body">
-                        <bdi>{localizedText(term.labels, lang)}</bdi>
-                      </span>
-                    ))}
-                  </div>
-                  <div className="d-flex justify-content-between flex-wrap gap-2 mt-auto small text-muted">
-                    <bdi>{row.author.name}</bdi>
-                    <ContentDate value={row.updated_at} />
-                  </div>
-                </CardBody>
-              </Card>
-            </Col>
-          ))}
-        </Row>
-      ) : result.data ? (
-        <Card>
-          <CardBody>
-            <div className="table-responsive">
-              <table className="table align-middle">
-                <thead>
-                  <tr>
-                    {["title", "state", "actor", "version", "updated"].map((key) => (
-                      <th key={key}>{t(`content.${key}`)}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.data.data.map((row) => (
-                    <tr key={row.id}>
-                      <td aria-label={title(row)}>
-                        <Link
-                          className="d-flex align-items-center gap-2"
-                          aria-label={title(row)}
-                          to={`/articles/${row.id}`}
-                        >
-                          {listThumbnail(row, true)}
-                          <bdi>{title(row) === "—" ? t("content.untitled") : title(row)}</bdi>
-                        </Link>
-                      </td>
-                      <td>{t(`content.state.${row.status}`)}</td>
-                      <td>
-                        <bdi>{row.author.name}</bdi>
-                      </td>
-                      <td>{row.working.version}</td>
-                      <td>
-                        <ContentDate value={row.updated_at} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </CardBody>
-        </Card>
-      ) : null}
-      <div className="d-flex gap-3 flex-wrap align-items-center">
-        <PageButtons
-          page={result.data?.pagination}
-          onPage={(value) => set("page", String(value))}
-          disabled={result.busy}
-        />
-        <label className="form-label mt-3">
-          {t("content.perPage")}
-          <select
-            className="form-select"
-            value={query.per_page}
-            onChange={(e) => set("per_page", e.target.value)}
-          >
-            {[12, 24, 48].map((v) => (
-              <option key={v} value={v}>
-                {v}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
     </ContentPage>
   );
 }
@@ -466,7 +406,11 @@ function EditorialModal({
           ) : null}
           {context.blockers.map((blocker) => (
             <p role="alert" key={blocker} className="alert alert-warning">
-              {t(`content.blocker.${blocker}`)}
+              {t(
+                blocker === "incomplete_translation" && context.current.working.schema_version === 4
+                  ? "content.audience.incomplete"
+                  : `content.blocker.${blocker}`,
+              )}
             </p>
           ))}
           <Preview
@@ -502,7 +446,7 @@ function VersionPreview({
     <Dialog
       open
       title={t("content.versionPreview")}
-      locale={i18n.resolvedLanguage === "fa" ? "fa" : "en"}
+      locale={normalizeProductLocale(i18n.resolvedLanguage)}
       onClose={onClose}
     >
       <ContentState busy={result.busy} error={result.error} />
@@ -939,10 +883,12 @@ export function ArticleWorkspace() {
   );
 }
 function NewArticleSession() {
+  const { hospitalSite } = useSiteAppearance();
   const { t } = useTranslation();
   const navigate = useNavigate();
   return (
     <ContentPage title={t("content.newArticle")}>
+      {hospitalSite && <p className="text-muted">{t("content.hospitalPublicationScope")}</p>}
       <ArticleEditor
         id={null}
         onClose={() => navigate("/articles")}

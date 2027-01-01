@@ -85,7 +85,8 @@ class User extends Authenticatable
 
     public function permitsAuthentication(): bool
     {
-        return $this->account_state->permitsAuthentication();
+        return $this->account_state->permitsAuthentication()
+            && (config('settings.hospital_site') !== true || ! $this->isRootAdmin());
     }
 
 

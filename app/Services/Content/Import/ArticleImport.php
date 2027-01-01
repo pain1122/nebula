@@ -6,6 +6,8 @@ use App\Models\Article;
 use App\Models\ArticleTerm;
 use App\Models\AuditEvent;
 use App\Models\User;
+use App\Services\AuditLogger;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -17,14 +19,123 @@ final class ArticleImport
 
     public function __construct(private readonly ArticleImportCatalog $catalog) {}
 
-    public static function publicationHeld(int $articleId): bool
+    private const RECONCILED = 'admin.article.import_hold_reconciled';
+
+    private const HOLD_CODES = [
+        'unconverted_source_shortcodes', 'inline_media_not_admitted', 'unsupported_source_elements',
+        'elementor_layout_review', 'elementor_external_query_review', 'elementor_media_not_admitted',
+        'elementor_controls_review', 'legacy_enclosure_review', 'unresolved_document_fragments',
+        'unresolved_anchor_destinations',
+        // Sapiba Edu retained screening flags (prepare-sapiba-edu.mjs merges row.holds and row.flags).
+        'builder_layout_review', 'elementor_unmapped_widget_review', 'inline_media_review', 'shortcode_review',
+        'builder_additional_text_review', 'multiple_builder_snapshots', 'short_booklet_review',
+        'script_markup_review', 'short_visible_body', 'table_review',
+    ];
+
+    /** Caller already holds the article/catalog lock. Never change a historical import binding. */
+    public static function publicationHoldInfo(int $articleId): ?array
     {
         if (! Schema::hasTable('article_import_bindings')) {
+            return null;
+        }
+        $query = DB::table('article_import_bindings')->where('article_id', $articleId);
+        $binding = (DB::transactionLevel() > 0 ? $query->lockForUpdate() : $query)->first();
+        if ($binding === null) {
+            return null;
+        }
+        $holds = json_decode((string) $binding->publication_holds);
+        if ($holds === []) {
+            return null;
+        }
+        $codes = is_array($holds) ? array_values(array_filter($holds,
+            fn ($hold) => is_string($hold) && in_array($hold, self::HOLD_CODES, true))) : [];
+        $known = is_array($holds) && array_is_list($holds) && count($codes) === count($holds)
+            && count(array_unique($codes)) === count($codes);
+        $codes = array_values(array_unique($codes)); // Display distinct recognized codes; malformed originals remain held.
+        $original = DB::table('article_versions')->where('article_id', $articleId)
+            ->where('version', $binding->target_version)->first(['public_id', 'content_hash']);
+        $validBinding = $binding->kind === 'post' && $binding->term_id === null
+            && (int) $binding->target_version > 0 && $original !== null
+            && is_string($binding->target_content_hash) && preg_match('/\A[a-f0-9]{64}\z/', $binding->target_content_hash)
+            && is_string($original->content_hash) && hash_equals($binding->target_content_hash, $original->content_hash);
+        $digest = ArticleImportPackage::hash([
+            'binding_id' => (int) $binding->id, 'article_id' => $articleId,
+            'source_instance' => $binding->source_instance, 'kind' => $binding->kind, 'source_id' => (string) $binding->source_id,
+            'source_modified_utc' => $binding->source_modified_utc, 'source_hash' => $binding->source_hash,
+            'transform_hash' => $binding->transform_hash, 'profile_hash' => $binding->profile_hash,
+            'target_version' => (int) $binding->target_version, 'target_content_hash' => $binding->target_content_hash,
+            'target_state_hash' => $binding->target_state_hash, 'last_run_id' => $binding->last_run_id, 'holds' => $holds,
+        ]);
+        return ['binding_id' => (int) $binding->id, 'digest' => $digest, 'codes' => $codes,
+            'original_version' => (int) $binding->target_version, 'original_hash' => (string) $binding->target_content_hash,
+            'reconcilable' => $known && $validBinding && Schema::hasTable('audit_events')];
+    }
+
+    /** Only an exact, explicitly reconciled edited version may pass; absence or ambiguous history remains held. */
+    public static function publicationHeld(int $articleId, ?array $article = null): bool
+    {
+        $hold = self::publicationHoldInfo($articleId);
+        return $hold !== null && ($article === null || !self::hasReceipt($articleId, $article, $hold));
+    }
+
+    /** Called only by the authenticated composer write, inside its outer transaction. */
+    public static function reconcile(Request $request, User $actor, object $row, array $article, array $expectedHold, string $reason): void
+    {
+        abort_unless(DB::transactionLevel() > 0, 503);
+        $hold = self::publicationHoldInfo((int) $row->id);
+        abort_unless($hold !== null && $hold === $expectedHold && $article['id'] === $row->public_id, 409);
+        $receipt = self::receipt($article, $hold);
+        abort_unless($receipt !== null, 409);
+        if (self::hasReceipt((int) $row->id, $article, $hold)) {
+            return;
+        }
+        $subject = new Article;
+        $subject->setRawAttributes((array) $row, true);
+        $subject->exists = true;
+        app(AuditLogger::class)->log($request, $actor, self::RECONCILED, $subject, 'high',
+            $receipt['before'], $receipt['after'], reason: $reason);
+        // Fail atomically if the receipt was not retained exactly as authorized.
+        abort_unless(self::hasReceipt((int) $row->id, $article, $hold), 503);
+    }
+
+    private static function receipt(array $article, array $hold): ?array
+    {
+        $version = $article['working'];
+        if (!$hold['reconcilable'] || $version['version'] <= $hold['original_version']
+            || hash_equals($hold['original_hash'], $version['content_hash'])) {
+            return null;
+        }
+        $before = ['binding_id' => $hold['binding_id'], 'binding_digest' => $hold['digest'],
+            'original_version' => $hold['original_version'], 'original_hash' => $hold['original_hash'], 'holds' => $hold['codes']];
+        return ['before' => $before, 'after' => $before + ['version_id' => $version['id'],
+            'version' => $version['version'], 'content_hash' => $version['content_hash']]];
+    }
+
+    private static function hasReceipt(int $articleId, array $article, array $hold): bool
+    {
+        $receipt = self::receipt($article, $hold);
+        if ($receipt === null) {
             return false;
         }
-        $binding = DB::table('article_import_bindings')->where('article_id', $articleId)->first(['publication_holds']);
+        return AuditEvent::query()->where('action', self::RECONCILED)->where('subject_type', Article::class)
+            ->where('subject_id', $articleId)->where('subject_public_id', $article['id'])
+            ->where('outcome', 'succeeded')->where('risk_level', 'high')->whereNotNull('actor_public_id')
+            ->whereNotNull('reason')->get(['before', 'after', 'reason'])
+            ->contains(fn (AuditEvent $event) => trim($event->reason) !== ''
+                && self::exactSnapshot($event->before, $receipt['before']) && self::exactSnapshot($event->after, $receipt['after']));
+    }
 
-        return $binding !== null && json_decode((string) $binding->publication_holds) !== [];
+    private static function exactSnapshot(?array $actual, array $expected): bool
+    {
+        if ($actual === null || count($actual) !== count($expected)) {
+            return false;
+        }
+        foreach ($expected as $key => $value) {
+            if (!array_key_exists($key, $actual) || $actual[$key] !== $value) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public function context(array $selection, int $revision, User $actor): array

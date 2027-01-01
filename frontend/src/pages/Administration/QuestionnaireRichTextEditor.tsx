@@ -1,3 +1,4 @@
+import { normalizeProductLocale } from "../../modules/checkupino/preferences/localization";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { QuestionnaireClassicEditor } from "../../Components/Common/ToolboxClassicEditor";
@@ -14,7 +15,7 @@ interface RichTextProps {
 }
 export default function QuestionnaireRichTextEditor(props: RichTextProps) {
   const { i18n } = useTranslation();
-  const locale = i18n.resolvedLanguage === "fa" ? "fa" : "en";
+  const locale = normalizeProductLocale(i18n.resolvedLanguage);
   return (
     <EditorSession
       key={locale + ":" + (props.contentLocale ?? "auto")}
@@ -32,7 +33,7 @@ function EditorSession({
   onValidityChange,
   locale,
   contentLocale,
-}: RichTextProps & { readonly locale: "en" | "fa" }) {
+}: RichTextProps & { readonly locale: "en" | "fa" | "ar" }) {
   const { t } = useTranslation();
   const data = useMemo(() => {
     try {

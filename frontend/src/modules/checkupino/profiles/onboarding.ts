@@ -34,6 +34,35 @@ export const accountContext = z.object({
   specialties: z.array(z.object({ id: z.number().int().positive(), name: z.string() })).max(500),
   verification_on_create: z.boolean(),
 });
+export const onboardingPatientId = publicId;
+const patientAccessUrl = z.url({ protocol: /^https?$/ });
+export const patientAccessLink = z.object({ patient_id: publicId, access_url: patientAccessUrl });
+const patientText = z
+  .string()
+  .nullable()
+  .transform((value) => value ?? "");
+export const patientRegistration = z.object({
+  patient_id: publicId,
+  revision,
+  active: z.boolean(),
+  access_url: patientAccessUrl.nullable(),
+  can_issue_access_link: z.boolean(),
+  fields: z.object({
+    first_name: patientText,
+    last_name: patientText,
+    email: z.string(),
+    phone: patientText,
+    birth_date: z.iso
+      .date()
+      .nullable()
+      .transform((value) => value ?? ""),
+    NID: patientText,
+    patient_status: z
+      .enum(["free", "trial", "active", "expired", "suspended"])
+      .nullable()
+      .transform((value) => value ?? ""),
+  }),
+});
 export const locationOptions = z.object({
   owner_id: z.number().int().positive(),
   revision,

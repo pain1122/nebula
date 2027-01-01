@@ -28,6 +28,7 @@ interface FieldFrameProps extends FieldPresentationProps {
 }
 
 const requiredCopy: Readonly<Record<ProductLocale, string>> = {
+  ar: "مطلوب",
   en: "required",
   fa: "الزامی",
 };
@@ -209,6 +210,7 @@ export interface SelectFieldProps extends NativeSelectProps, FieldPresentationPr
 }
 
 const selectPlaceholder: Readonly<Record<ProductLocale, string>> = {
+  ar: "اختر خيارًا",
   en: "Select an option",
   fa: "انتخاب کنید",
 };

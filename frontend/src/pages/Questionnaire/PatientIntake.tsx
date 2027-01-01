@@ -1,3 +1,4 @@
+import { useArticleAudience } from "../../modules/checkupino/patientArticles/audienceView";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -21,6 +22,7 @@ import {
 } from "../../modules/checkupino/questionnaire/intake";
 import {
   formatProductNumber,
+  bilingualSourceLocale,
   normalizeProductLocale,
   type ProductLocale,
 } from "../../modules/checkupino/preferences/localization";
@@ -63,7 +65,7 @@ export function PatientIntakeList() {
   const read = useClinicalRead(endpoint, intakeList);
 
   if (read.error) return <IntakeRetry retry={read.refetch} />;
-  if (!read.data) return <p role="status">{t("adminManage.loading")}</p>;
+  if (!read.data) return <output className="d-block mb-3">{t("adminManage.loading")}</output>;
   if (!read.data.items.length) return <p>{t("intake.empty")}</p>;
 
   return (
@@ -120,7 +122,7 @@ export function OnboardingPatientIntake({
 
         return (
           <div className="border rounded p-3 mb-3" key={section.key}>
-            <h3 className="h6 mb-3">{section.label[locale]}</h3>
+            <h3 className="h6 mb-3">{section.label[bilingualSourceLocale(locale)]}</h3>
             <div className="row gx-4">
               {questions.map((question) => (
                 <div className="col-md-6" key={question.key}>
@@ -193,14 +195,14 @@ function IntakeField({
   readonly question: IntakeQuestion;
   readonly value?: IntakeAnswer;
   readonly change: (value: IntakeAnswer) => void;
-  readonly locale: "en" | "fa";
+  readonly locale: ProductLocale;
 }) {
   const dateId = useId();
   if (question.type === "date") {
     return (
       <div className="mb-3">
         <label className="form-label" htmlFor={dateId}>
-          {question.label[locale]}
+          {question.label[bilingualSourceLocale(locale)]}
         </label>
         <SolarDateInput
           id={dateId}
@@ -215,7 +217,7 @@ function IntakeField({
     const selected = Array.isArray(value) ? value : [];
     return (
       <fieldset className="mb-4">
-        <legend className="fs-15 fw-medium">{question.label[locale]}</legend>
+        <legend className="fs-15 fw-medium">{question.label[bilingualSourceLocale(locale)]}</legend>
         {question.choices?.map((choice) => (
           <label className="form-check d-block py-1" key={choice.key}>
             <input
@@ -233,7 +235,7 @@ function IntakeField({
                 )
               }
             />
-            <span className="form-check-label">{choice.label[locale]}</span>
+            <span className="form-check-label">{choice.label[bilingualSourceLocale(locale)]}</span>
           </label>
         ))}
       </fieldset>
@@ -242,7 +244,7 @@ function IntakeField({
 
   return (
     <label className="form-label d-block mb-3">
-      {question.label[locale]}
+      {question.label[bilingualSourceLocale(locale)]}
       <input
         className="form-control mt-1"
         dir={question.type === "text" ? "auto" : "ltr"}
@@ -290,7 +292,7 @@ function HealthPromotionSummary({
         {result.readiness && (
           <div className="col-md-6">
             <dt className="text-muted fw-normal">{t("intake.readiness")}</dt>
-            <dd className="mb-0">{result.readiness[locale]}</dd>
+            <dd className="mb-0">{result.readiness[bilingualSourceLocale(locale)]}</dd>
           </div>
         )}
       </dl>
@@ -312,9 +314,13 @@ function HealthPromotionSummary({
           <dl className="row g-3 mb-0">
             {result.reported_factors.map(({ key, question, answers }) => (
               <div className="col-md-6" key={key}>
-                <dt className="small text-muted fw-normal">{question[locale]}</dt>
+                <dt className="small text-muted fw-normal">
+                  {question[bilingualSourceLocale(locale)]}
+                </dt>
                 <dd className="mb-0">
-                  {answers.map((answer) => answer[locale]).join(locale === "fa" ? "، " : ", ")}
+                  {answers
+                    .map((answer) => answer[bilingualSourceLocale(locale)])
+                    .join(locale !== "en" ? "، " : ", ")}
                 </dd>
               </div>
             ))}
@@ -336,12 +342,14 @@ function IntakeResults({
 }) {
   const { t, i18n } = useTranslation();
   const locale = normalizeProductLocale(i18n.resolvedLanguage);
+  const { language, labelQuery } = useArticleAudience();
   const read = useClinicalRead(
     context.endpoint +
       "/submissions/" +
       receipt.public_id +
       "/advice?language=" +
-      locale +
+      language +
+      (labelQuery.label_language ? "&label_language=" + labelQuery.label_language : "") +
       (context.operator ? "" : "&source_thumbnails=1"),
     intakeResult,
   );
@@ -349,7 +357,7 @@ function IntakeResults({
     <>
       <Card>
         <CardBody>
-          <p role="status">{t("intake.saved")}</p>
+          <output className="d-block mb-3">{t("intake.saved")}</output>
           <HealthAdvice guidance={read.data?.health_promotion?.guidance} />
           {read.data?.health_promotion && (
             <HealthPromotionSummary result={read.data.health_promotion} locale={locale} />
@@ -360,13 +368,14 @@ function IntakeResults({
               {read.data.needs.length ? (
                 <ul>
                   {read.data.needs.map((item, index) => (
-                    <li key={index}>{item[locale]}</li>
+                    <li key={index}>{item[bilingualSourceLocale(locale)]}</li>
                   ))}
                 </ul>
               ) : (
                 <p>
-                  {read.data.health_promotion?.education_response?.[locale] ??
-                    t("intake.notRecorded")}
+                  {read.data.health_promotion?.education_response?.[
+                    bilingualSourceLocale(locale)
+                  ] ?? t("intake.notRecorded")}
                 </p>
               )}
             </>
@@ -381,7 +390,7 @@ function IntakeResults({
       {read.error ? (
         <IntakeRetry retry={read.refetch} />
       ) : !read.data ? (
-        <p role="status">{t("adminManage.loading")}</p>
+        <output className="d-block mb-3">{t("adminManage.loading")}</output>
       ) : read.data.suggestions.items.length ? (
         <>
           <Row className="g-3">
@@ -425,16 +434,18 @@ function IntakeResults({
   );
 }
 
-function IntakeQuestions({
+export function IntakeQuestions({
   definition,
   prefill,
   disabled,
   onComplete,
+  preview = false,
 }: {
   readonly definition: IntakeDefinition;
   readonly prefill: IntakeAnswers;
   readonly disabled: boolean;
   readonly onComplete: (answers: IntakeAnswers) => void;
+  readonly preview?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const locale = normalizeProductLocale(i18n.resolvedLanguage);
@@ -451,7 +462,7 @@ function IntakeQuestions({
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (disabled) return;
+    if (disabled || (preview && last)) return;
     const questions = last
       ? visible.sections.flatMap((group) => group.questions)
       : section.questions;
@@ -468,13 +479,13 @@ function IntakeQuestions({
     <Card>
       <CardBody>
         <form onSubmit={submit}>
-          <p className="text-muted" role="status">
+          <output className="text-muted d-block mb-3">
             {t("intake.progress", {
               step: formatProductNumber(current + 1, locale),
               total: formatProductNumber(visible.sections.length, locale),
             })}
-          </p>
-          <h3 className="h5 mb-3">{section.label[locale]}</h3>
+          </output>
+          <h3 className="h5 mb-3">{section.label[bilingualSourceLocale(locale)]}</h3>
           <fieldset disabled={disabled}>
             {current === 0 && (
               <label className="form-check mb-3">
@@ -514,7 +525,7 @@ function IntakeQuestions({
                   {t("booking.previous")}
                 </button>
               )}
-              <button type="submit" className="btn btn-primary">
+              <button type="submit" className="btn btn-primary" disabled={preview && last}>
                 {t(last ? "intake.submit" : "booking.next")}
               </button>
             </div>
@@ -619,7 +630,7 @@ export default function PatientIntake({
   const read = useClinicalRead(endpoint + "/" + intakeId, intakeForm);
   const { t } = useTranslation();
   if (read.error) return <IntakeRetry retry={read.refetch} />;
-  if (!read.data) return <p role="status">{t("adminManage.loading")}</p>;
+  if (!read.data) return <output className="d-block mb-3">{t("adminManage.loading")}</output>;
 
   return (
     <>

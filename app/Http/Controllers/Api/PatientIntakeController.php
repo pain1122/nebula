@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Enums\UserRole;
 use App\Models\PatientIntakeSubmission;
 use App\Models\User;
+use App\Services\Content\ArticleAudience;
 use App\Services\HospitalAdministration;
 use App\Services\Intake\IntakeAdvice;
 use App\Services\Intake\IntakeSubmissions;
@@ -79,16 +80,26 @@ final class PatientIntakeController extends ApiController
         });
     }
 
+    private function articleLanguageRules(): array
+    {
+        if (config('article_content.audience_enabled') !== true) {
+            return ['language' => 'sometimes|in:'.implode(',', ArticleAudience::LEGACY_LANGUAGES)];
+        }
+        $rule = 'sometimes|in:'.implode(',', ArticleAudience::LANGUAGES);
+
+        return ['language' => $rule, 'label_language' => $rule];
+    }
+
     public function latestAdvice(Request $request, PatientRecommendationService $recommendations): JsonResponse
     {
         return $this->respond(function () use ($request, $recommendations): array {
-            abort_if(array_diff(array_keys($request->query()), ['include_articles', 'include_categories', 'language', 'source_thumbnails']) !== [], 422);
-            $query = validator($request->query(), [
+            $rules = $this->articleLanguageRules() + [
                 'include_articles' => 'sometimes|in:1',
                 'include_categories' => 'sometimes|in:1',
-                'language' => 'sometimes|in:en,fa',
                 'source_thumbnails' => 'sometimes|in:1',
-            ])->validate();
+            ];
+            abort_if(array_diff_key($request->query(), $rules) !== [], 422);
+            $query = validator($request->query(), $rules)->validate();
             $owner = $this->patient($request);
             $submission = $this->intakes->latestForRecommendations($owner);
             if ($submission === null) {
@@ -124,7 +135,7 @@ final class PatientIntakeController extends ApiController
                 abort_unless(($submission->payload['source'] ?? null) === 'onboarding_operator'
                     && ($submission->payload['recorded_by'] ?? null) === $operator->id, 404);
             }
-            abort_if(array_diff(array_keys($request->query()), ['language', 'source_thumbnails']) !== [], 422);
+            abort_if(array_diff_key($request->query(), $this->articleLanguageRules() + ['source_thumbnails' => true]) !== [], 422);
             $profile = IntakeAdvice::profile($submission, $owner);
 
             return [

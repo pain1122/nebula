@@ -216,6 +216,8 @@ describe("role-owned clinical dashboard and published questionnaire catalog", ()
         return reply({ data: { assessment: null } });
       if (request.path === "/api/my/recommendations")
         return reply({ success: true, data: { state: "unavailable", items: [] } });
+      if (request.path === "/api/my/article-taxonomies")
+        return reply({ success: true, data: [] });
       if (request.path === "/api/my/articles")
         return reply({
           success: true,
@@ -263,6 +265,7 @@ describe("role-owned clinical dashboard and published questionnaire catalog", ()
               ? ["/api/doctor/dashboard/appointments"]
               : [
                   "/api/my/articles",
+                  "/api/my/article-taxonomies",
                   "/api/my/recommendations",
                   "/api/my/health-intakes",
                   "/api/my/health-intakes/panel-access",

@@ -1,3 +1,4 @@
+import { normalizeProductLocale } from "../../../modules/checkupino/preferences/localization";
 import EditorialFileManager from "../../FileManager/EditorialFileManager";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -28,7 +29,7 @@ export default function ArticleFileManager({
   readonly onSelect: (asset: ArticleImage) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const locale = i18n.resolvedLanguage === "fa" ? "fa" : "en";
+  const locale = normalizeProductLocale(i18n.resolvedLanguage);
   const [q, setQ] = useState(""),
     [search, setSearch] = useState(""),
     [page, setPage] = useState(1);

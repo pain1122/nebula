@@ -15,7 +15,7 @@ export default function ArticleSeoFields({
   onChange,
 }: {
   readonly value?: ArticleSeo;
-  readonly language: "en" | "fa";
+  readonly language: "en" | "fa" | "ar";
   readonly onChange: (value: ArticleSeo) => void;
 }) {
   const { t } = useTranslation();

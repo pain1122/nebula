@@ -8,7 +8,7 @@ afterEach(async () => {
   await changeProductLanguage("en");
 });
 
-it("shows En and Fa while switching the menu and document language", async () => {
+it("shows En, Fa and Ar while switching the menu and document language", async () => {
   await changeProductLanguage("en");
   const user = userEvent.setup();
   const { container } = render(<LanguageDropdown />);
@@ -24,6 +24,13 @@ it("shows En and Fa while switching the menu and document language", async () =>
   const farsiToggle = await screen.findByRole("button", { name: "انتخاب زبان" });
   expect(farsiToggle).toHaveTextContent("Fa");
   await user.click(farsiToggle);
+  await user.click(screen.getByRole("menuitem", { name: "العربية" }));
+  const arabicToggle = await screen.findByRole("button", { name: "اختيار اللغة" });
+  expect(arabicToggle).toHaveTextContent("Ar");
+  expect(document.documentElement).toHaveAttribute("dir", "rtl");
+  expect(document.documentElement).toHaveAttribute("lang", "ar");
+  expect(localStorage.getItem("checkupino.locale.v1")).toBe("ar");
+  await user.click(arabicToggle);
   await user.click(screen.getByRole("menuitem", { name: "English" }));
   expect(await screen.findByRole("button", { name: "Choose language" })).toHaveTextContent("En");
   expect(within(container).queryByRole("img", { hidden: true })).toBeNull();

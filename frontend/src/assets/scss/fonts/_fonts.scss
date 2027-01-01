@@ -184,16 +184,16 @@
     --nebula-font-persian: "Vazirmatn", system-ui, sans-serif;
 }
 
-html[lang="fa"] {
+html:is([lang="fa"], [lang="ar"]) {
     --vz-font-sans-serif: var(--nebula-font-persian);
     --vz-body-font-family: var(--nebula-font-persian);
 }
 
-html[lang="fa"],
-html[lang="fa"] body,
-html[lang="fa"] button,
-html[lang="fa"] input,
-html[lang="fa"] textarea,
-html[lang="fa"] select {
+html:is([lang="fa"], [lang="ar"]),
+html:is([lang="fa"], [lang="ar"]) body,
+html:is([lang="fa"], [lang="ar"]) button,
+html:is([lang="fa"], [lang="ar"]) input,
+html:is([lang="fa"], [lang="ar"]) textarea,
+html:is([lang="fa"], [lang="ar"]) select {
     font-family: var(--nebula-font-persian);
 }

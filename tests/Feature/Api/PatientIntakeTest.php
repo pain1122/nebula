@@ -69,6 +69,16 @@ final class PatientIntakeTest extends TestCase
 
         config(['recommendations.enabled' => false]);
         $advice = '/api/my/health-intakes/submissions/'.$id.'/advice';
+        $latest = '/api/my/health-intakes/latest/advice?include_articles=1&language=ar&label_language=fa';
+        config(['article_content.audience_enabled' => false]);
+        $this->getJson($latest)->assertUnprocessable();
+        $this->getJson($advice.'?language=en&label_language=ar')->assertUnprocessable();
+        config(['article_content.audience_enabled' => true]);
+        $this->getJson($latest)->assertOk();
+        $this->getJson($advice.'?language=en&label_language=ar')->assertOk()
+            ->assertJsonPath('data.health_promotion.readiness.en', 'I need to do this later');
+        $this->getJson($latest.'-invalid')->assertUnprocessable();
+        $this->getJson($advice.'?language=ar&label_language=invalid')->assertUnprocessable();
         $this->getJson($advice)->assertOk()->assertJsonPath('data.suggestions.items', [])
             ->assertJsonPath('data.health_promotion.readiness.en', 'I need to do this later')
             ->assertJsonPath('data.health_promotion.reported_factors', [])

@@ -1,5 +1,6 @@
 import { z } from "../forms";
 import { imageSnapshotSchema } from "./media";
+import { articleLanguages } from "./audience";
 
 export const publicationTimezone = "Asia/Tehran" as const;
 const localPattern = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/;
@@ -49,12 +50,18 @@ export const presentationSchema = z
     thumbnail: z
       .object({
         asset: imageSnapshotSchema,
-        alt: z.object({ en: z.string().max(255), fa: z.string().max(255) }).strict(),
+        alt: z
+          .object({
+            en: z.string().max(255),
+            fa: z.string().max(255),
+            ar: z.string().max(255).optional(),
+          })
+          .strict(),
       })
       .strict()
       .nullable(),
     inline: z
-      .array(z.object({ asset: imageSnapshotSchema, language: z.enum(["en", "fa"]) }).strict())
+      .array(z.object({ asset: imageSnapshotSchema, language: z.enum(articleLanguages) }).strict())
       .max(30),
   })
   .strict();

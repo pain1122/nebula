@@ -28,6 +28,7 @@ const gateway = (overrides: Partial<SessionAuthGateway> = {}): SessionAuthGatewa
   currentUser: async () => user(),
   login: async () => user(),
   loginWithPatientAccess: async () => user(["patient"]),
+  loginWithPatientOtp: async () => user(["patient"]),
   logout: async () => undefined,
   ...overrides,
 });
@@ -36,6 +37,18 @@ const transportError = (status: number, code?: string) =>
   new TransportError(classifyWireFailure({ data: code ? { code } : undefined, status }));
 
 describe("admin auth authority", () => {
+  it("authenticates a patient only after the OTP verification gateway succeeds", async () => {
+    const verify = vi.fn<SessionAuthGateway["loginWithPatientOtp"]>(async () => user(["patient"]));
+    const authority = new AdminAuthAuthority(gateway({ loginWithPatientOtp: verify }));
+    const credentials = { challenge_id: "a".repeat(32), otp: "123456" };
+    await expect(authority.loginWithPatientOtp(credentials)).resolves.toEqual(user(["patient"]));
+    expect(verify).toHaveBeenCalledExactlyOnceWith(credentials);
+    expect(authority.getSnapshot()).toMatchObject({
+      status: "authenticated",
+      identity: user(["patient"]),
+    });
+  });
+
   it("deduplicates bootstrap and publishes one shared authenticated snapshot", async () => {
     const currentUser = deferred<AuthUser>();
     const currentUserCall = vi.fn<() => Promise<AuthUser>>(() => currentUser.promise);

@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { adminCapabilitiesFor } from "../modules/checkupino/auth/capabilities";
 import { createProductAdminMenuItems, productMenuLinkActive } from "../panel/menu";
 import { useShellAuth } from "./ShellAuthContext";
+import { useSiteAppearance } from "../modules/checkupino/settings/SiteAppearance";
 
 export type NavigationMenuItem = {
   readonly active?: boolean;
@@ -42,10 +43,11 @@ export const NavigationMenuProvider = ({ children }: React.PropsWithChildren) =>
     values: {},
   });
   const { userProfile } = useShellAuth();
+  const { hospitalSite } = useSiteAppearance();
   const productMenuItems: readonly NavigationMenuItem[] = createProductAdminMenuItems({
     authenticated: Boolean(userProfile),
     roles: userProfile?.roles ?? [],
-  }).map((item) => {
+  }, hospitalSite).map((item) => {
     const subItems = item.subItems?.map((child) => ({
       ...child,
       active: productMenuLinkActive(child.link, location.pathname, location.search),

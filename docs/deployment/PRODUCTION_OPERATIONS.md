@@ -1,5 +1,7 @@
 # Checkupino production packaging and operations
 
+For the accepted January 1 central deployment, use [Central R2](CENTRAL_R2.md). The earlier VPS snapshot below is retained for historical context.
+
 Maintained: December 14, 2026 (Asia/Tehran). Start at [the build/deployment manual](BUILD_AND_DEPLOY.md) for platform requirements, fresh-demo setup and existing-data moves.
 
 ## Current VPS

@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { normalizeProductLocale } from "../../modules/checkupino/preferences/localization";
+import { bilingualSourceLocale, normalizeProductLocale } from "../../modules/checkupino/preferences/localization";
 import {
   healthProfile,
   readHealth,
@@ -125,9 +125,7 @@ export default function RecommendationAnswerConfirmation({
                             <ul className="mb-0">
                               {condition.codes.map((id) => (
                                 <li key={id}>
-                                  {profile.catalog.terms.find((term) => term.id === id)?.labels[
-                                    locale
-                                  ] ?? t("health.retiredTerm")}
+                                  {profile.catalog.terms.find((term) => term.id === id)?.labels[bilingualSourceLocale(locale)] ?? t("health.retiredTerm")}
                                 </li>
                               ))}
                             </ul>

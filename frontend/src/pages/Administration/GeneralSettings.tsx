@@ -19,6 +19,7 @@ import {
 } from "../../modules/checkupino/settings/general";
 import GeneralSettingEditor from "./GeneralSettingEditor";
 
+
 function SettingCard({
   pair,
   scope,
@@ -216,11 +217,13 @@ export default function GeneralSettings() {
         />
         <p className="text-muted">{t("generalSettings.description")}</p>
         {capabilities.managePlatformConfiguration && userProfile ? (
-          <Workspace
-            key={`${userProfile.id}:${userProfile.roles.join(",")}:${scope}`}
-            scope={scope}
-            onScope={setScope}
-          />
+          <>
+            <Workspace
+              key={`${userProfile.id}:${userProfile.roles.join(",")}:${scope}`}
+              scope={scope}
+              onScope={setScope}
+            />
+          </>
         ) : (
           <div role="alert" className="alert alert-danger">
             {t("uploads.rootOnly")}

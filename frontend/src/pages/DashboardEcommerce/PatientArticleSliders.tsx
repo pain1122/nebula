@@ -1,4 +1,7 @@
+import { articleDirection, type ArticleLanguage } from "../../modules/checkupino/content/audience";
+import { useArticleAudience } from "../../modules/checkupino/patientArticles/audienceView";
 import { useState, type ReactNode } from "react";
+import { useSiteAppearance } from "../../modules/checkupino/settings/SiteAppearance";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { Card, CardBody, CardHeader } from "reactstrap";
@@ -7,10 +10,12 @@ import { Navigation, A11y, Keyboard } from "swiper/modules";
 import Swiper from "../../Components/Common/DirectionalSwiper";
 import {
   usePatientArticlesQuery,
+  usePatientArticleCategoriesQuery,
   type PatientArticle,
+  type ArticleSource,
   patientArticleArchive,
 } from "../../modules/checkupino/patientArticles/api";
-import { normalizeProductLocale } from "../../modules/checkupino/preferences/localization";
+import ArticleAudienceSelector from "../PatientArticles/ArticleAudienceSelector";
 import type { useLatestAssessmentAdvice } from "../../modules/checkupino/questionnaire/intake";
 import { usePersonalSuggestionsQuery } from "../../modules/checkupino/recommendations/api";
 import { ArticleCover } from "../PatientArticles";
@@ -19,7 +24,7 @@ import RecommendationAnswerConfirmation from "../PatientArticles/RecommendationA
 import "swiper/css";
 import "swiper/css/navigation";
 
-type Language = "en" | "fa";
+type Language = ArticleLanguage;
 
 // Retained FeaturedNFT/marketplace card composition, fed only by published patient readers.
 export function ArticleSlider({
@@ -46,6 +51,9 @@ export function ArticleSlider({
   readonly footer?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const archiveQuery = archive?.startsWith("/my/articles?")
+    ? archive.slice("/my/articles".length)
+    : "";
   return (
     <Card>
       <CardHeader className="d-flex align-items-center gap-2 flex-wrap">
@@ -88,7 +96,7 @@ export function ArticleSlider({
             {items.map((article) => (
               <SwiperSlide key={article.id} className="h-auto">
                 <article className="card explore-box card-animate border h-100 mb-0">
-                  <Link to={`/my/articles/${article.id}`} aria-label={article.title}>
+                  <Link to={`/my/articles/${article.id}${archiveQuery}`} aria-label={article.title}>
                     <ArticleCover
                       article={article}
                       sizes="(min-width: 1400px) 33vw, (min-width: 576px) 50vw, 100vw"
@@ -99,8 +107,8 @@ export function ArticleSlider({
                       <Link
                         className="text-body"
                         lang={article.content_language}
-                        dir={article.content_language === "fa" ? "rtl" : "ltr"}
-                        to={`/my/articles/${article.id}`}
+                        dir={articleDirection(article.content_language)}
+                        to={`/my/articles/${article.id}${archiveQuery}`}
                       >
                         {article.title}
                       </Link>
@@ -109,7 +117,7 @@ export function ArticleSlider({
                       <p
                         className="text-muted small"
                         lang={article.content_language}
-                        dir={article.content_language === "fa" ? "rtl" : "ltr"}
+                        dir={articleDirection(article.content_language)}
                       >
                         {article.summary}
                       </p>
@@ -145,8 +153,9 @@ export function ArticleSlider({
 
 function SavedArticles({ language }: { readonly language: Language }) {
   const { t } = useTranslation();
+  const { labelQuery } = useArticleAudience();
   const query = usePatientArticlesQuery(
-    { language, bookmarked: "1", per_page: 6 },
+    { language, ...labelQuery, bookmarked: "1", per_page: 6 },
     { refetchOnMountOrArgChange: true },
   );
   return (
@@ -172,19 +181,20 @@ function PersonalReading({
   readonly advice: AssessmentAdviceRead;
 }) {
   const { t } = useTranslation();
+  const { enabled, labelQuery } = useArticleAudience();
   const assessment = advice.data?.assessment;
-  const useHealthProfile = assessment === null;
+  // Cached assessment advice was rendered in its original locale. Fresh audience-aware matching owns the current view.
+  const useHealthProfile = enabled || assessment === null;
   const query = usePersonalSuggestionsQuery(
-    { language, includeCategories: true },
+    { language, ...labelQuery, includeCategories: true },
     { skip: !useHealthProfile, refetchOnMountOrArgChange: true, refetchOnFocus: true },
   );
   const data = useHealthProfile ? query.currentData : assessment?.suggestions;
   const error = advice.error || (useHealthProfile && query.isError);
   const items = data?.items ?? [];
-  const categories = data?.categories ?? [];
   const showPersonal =
     error || (data?.state !== "unavailable" && (!assessment || items.length > 0));
-  if (!showPersonal && !categories.length) return null;
+  if (!showPersonal) return null;
 
   const needsReview = useHealthProfile && !error && data?.answer_confirmation_required;
   const needsAnswers =
@@ -226,18 +236,15 @@ function PersonalReading({
           )}
         </ArticleSlider>
       )}
-      {!error &&
-        categories.map((category) => (
-          <CategoryArticles key={category.id} category={category} language={language} />
-        ))}
     </>
   );
 }
 
 function AssignedArticles({ language }: { readonly language: Language }) {
   const { t } = useTranslation();
+  const { labelQuery } = useArticleAudience();
   const query = usePatientArticlesQuery(
-    { language, assigned: "1", per_page: 6 },
+    { language, ...labelQuery, assigned: "1", per_page: 6 },
     { refetchOnMountOrArgChange: true, refetchOnFocus: true },
   );
   const items = query.currentData?.items;
@@ -262,53 +269,77 @@ function CategoryArticles({
   readonly category: { id: string; label: string };
   readonly language: Language;
 }) {
-  const { t } = useTranslation();
-  const [page, setPage] = useState(1);
+  const { labelQuery } = useArticleAudience();
   const query = usePatientArticlesQuery(
-    { language, category_id: category.id, page, per_page: 12 },
+    { language, ...labelQuery, category_id: category.id, page: 1, per_page: 6 },
     { refetchOnMountOrArgChange: true },
   );
-  const [pages, setPages] = useState<NonNullable<typeof query.currentData>[]>([]);
-  if (query.currentData && pages[page - 1] !== query.currentData) {
-    setPages([...pages.slice(0, page - 1), query.currentData]);
-  }
-  const items = [
-    ...new Map(pages.flatMap((batch) => batch.items.map((item) => [item.id, item]))).values(),
-  ];
-  const last = pages.at(-1)?.pagination;
-  const more = last && page < last.last_page;
+  const items = query.currentData?.items ?? [];
+  if (!query.isFetching && !query.isError && items.length === 0) return null;
 
   return (
     <ArticleSlider
       title={category.label}
       archive={patientArticleArchive({ category_id: category.id })}
-      items={items}
-      loading={pages.length === 0 && query.isFetching}
-      error={pages.length === 0 && query.isError}
+      items={items.slice(0, 6)}
+      loading={query.isFetching}
+      error={query.isError}
       retry={query.refetch}
-      footer={
-        pages.length > 0 &&
-        (more || query.isFetching || query.isError) && (
-          <button
-            type="button"
-            className="btn btn-soft-primary btn-sm mt-3"
-            disabled={query.isFetching}
-            onClick={() => (query.isError ? void query.refetch() : setPage(page + 1))}
-          >
-            {t(
-              query.isFetching
-                ? "patientArticles.loading"
-                : query.isError
-                  ? "patientArticles.retry"
-                  : "patientArticles.moreArticles",
-            )}
-          </button>
-        )
-      }
     />
   );
 }
 
+const CATEGORY_BATCH_SIZE = 6;
+
+function RegularCategories({ language,source }: { readonly language: Language; source?: ArticleSource }) {
+  const { t } = useTranslation();
+  const [limit, setLimit] = useState(CATEGORY_BATCH_SIZE);
+  const { enabled, labelQuery } = useArticleAudience();
+  const query = usePatientArticleCategoriesQuery(enabled || source ? { language, ...labelQuery, ...(source?{source}:{}) } : language, { refetchOnMountOrArgChange: true });
+  const categories = query.currentData ?? [];
+  if (query.isError) {
+    return (
+      <Card>
+        <CardBody>
+          <p role="alert">{t("patientArticles.unavailable")}</p>
+          <button
+            type="button"
+            className="btn btn-soft-primary"
+            onClick={() => void query.refetch()}
+          >
+            {t("adminReservations.refresh")}
+          </button>
+        </CardBody>
+      </Card>
+    );
+  }
+  if (query.isFetching && !query.currentData)
+    return <output>{t("adminReservations.loading")}</output>;
+  return (
+    <>
+      {categories.slice(0, limit).map((category) => (
+        <CategoryArticles key={category.id} category={category} language={language} />
+      ))}
+      {categories.length > limit && (
+        <button
+          type="button"
+          className="btn btn-soft-primary mb-3"
+          onClick={() => setLimit((previous) => previous + CATEGORY_BATCH_SIZE)}
+        >
+          {t("patientArticles.moreCategories")}
+        </button>
+      )}
+    </>
+  );
+}
+
+function HospitalLatest({language,source,title}:{language:Language;source:ArticleSource;title:string}) {
+  const {labelQuery}=useArticleAudience();
+  const {t}=useTranslation();
+  const query=usePatientArticlesQuery({language,...labelQuery,source,per_page:6},{refetchOnMountOrArgChange:true});
+  return <ArticleSlider title={title} archive={patientArticleArchive({source})}
+    items={query.currentData?.items??[]} loading={query.isFetching} error={query.isError} retry={query.refetch} footer={query.currentData?.centralAvailable===false?<p role="alert">{t("patientArticles.centralUnavailable")}</p>:undefined}/>;
+}
 export default function PatientArticleSliders({
   advice,
   showPersonalReading,
@@ -316,13 +347,27 @@ export default function PatientArticleSliders({
   readonly advice: AssessmentAdviceRead;
   readonly showPersonalReading: boolean;
 }) {
-  const { i18n } = useTranslation();
-  const language = normalizeProductLocale(i18n.resolvedLanguage);
+  const { language } = useArticleAudience();
+  const { sharedCatalogMode } = useSiteAppearance();
+  const {t}=useTranslation();
   return (
     <div key={language}>
+      <ArticleAudienceSelector />
       <SavedArticles language={language} />
       <AssignedArticles language={language} />
       {showPersonalReading && <PersonalReading language={language} advice={advice} />}
+      {sharedCatalogMode === "separate" ? <>
+        <section aria-label={t("patientArticles.hospitalCatalog")}><h2 className="h5">{t("patientArticles.hospitalCatalog")}</h2>
+          <HospitalLatest language={language} source="local" title={t("patientArticles.hospitalCatalog")}/>
+          <RegularCategories language={language} source="local"/>
+        </section>
+        <section aria-label={t("patientArticles.centralCatalog")}><h2 className="h5">{t("patientArticles.centralCatalog")}</h2>
+          <RegularCategories language={language} source="central"/>
+        </section>
+      </> : <>
+        {sharedCatalogMode==="combined" && <HospitalLatest language={language} source="combined" title={t("patientArticles.combinedCatalog")}/>}
+        <RegularCategories language={language} />
+      </>}
     </div>
   );
 }

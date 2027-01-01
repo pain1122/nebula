@@ -4,6 +4,7 @@ import PropTypes from "prop-types";
 import { Collapse, Container } from "reactstrap";
 import withRouter from "../../Components/Common/withRouter";
 import { shellAssets } from "../shellAssets";
+import { SiteLogo } from "../../modules/checkupino/settings/SiteAppearance";
 
 //i18n
 import { withTranslation } from "react-i18next";
@@ -154,7 +155,7 @@ const TwoColumnLayout = (props: any) => {
             <div id="two-column-menu">
               <SimpleBar className="twocolumn-iconview">
                 <Link to="#" className="logo">
-                  <img src={shellAssets.logoSm} alt="" height="22" />
+                  <SiteLogo fallback={shellAssets.logoSm} height={22} compact />
                 </Link>
                 {(navData || []).map((item: any, key: number) => (
                   <React.Fragment key={key}>

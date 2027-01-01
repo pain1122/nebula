@@ -30,6 +30,11 @@ return [
 
     'disks' => [
 
+        'article-pdfs' => [
+            'driver' => 'local', 'root' => storage_path('app/article-pdfs'),
+            'visibility' => 'private', 'serve' => false, 'throw' => true,
+        ],
+
         'article-media' => [
             'driver' => env('ARTICLE_MEDIA_STORAGE_DRIVER', 'local'),
             'root' => storage_path('app/article-media'),

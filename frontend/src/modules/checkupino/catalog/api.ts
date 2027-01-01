@@ -212,7 +212,7 @@ export const validCatalogQuery = (query: ServerTableQuery, kind: CatalogKind) =>
   );
 };
 export const formatCatalogPrice = (amount: string, currency: string, locale: ProductLocale) =>
-  new Intl.NumberFormat(locale === "fa" ? "fa-IR" : "en-US").format(BigInt(amount)) +
+  new Intl.NumberFormat(locale === "fa" ? "fa-IR" : locale === "ar" ? "ar-EG" : "en-US").format(BigInt(amount)) +
   " " +
   currency;
 

@@ -28,6 +28,19 @@ import {
 import "./solar-date-input.css";
 
 const copy = {
+  ar: {
+    open: "فتح التقويم الهجري الشمسي",
+    calendar: "التقويم الهجري الشمسي",
+    previous: "الشهر السابق",
+    next: "الشهر التالي",
+    month: "الشهر الهجري الشمسي",
+    year: "السنة الهجرية الشمسية",
+    today: "اليوم",
+    time: "الوقت",
+    placeholder: "YYYY/MM/DD",
+    invalid: "أدخل تاريخًا هجريًا شمسيًا صحيحًا بالصيغة YYYY/MM/DD.",
+    range: "اختر تاريخًا ضمن النطاق المسموح به.",
+  },
   en: {
     open: "Open Solar Hijri calendar",
     calendar: "Solar Hijri calendar",
@@ -96,7 +109,7 @@ function SolarCalendar({
   const offset = iranWeekday(days[0] ?? "");
   const months = solarMonthNames(locale);
   const weekdays = iranWeekdays(locale);
-  const rtl = locale === "fa";
+  const rtl = locale !== "en";
 
   useEffect(() => {
     if (focusOnRender.current) activeButton.current?.focus();
@@ -393,7 +406,7 @@ export const SolarDateInput = forwardRef<HTMLInputElement, SolarDateInputProps>(
             isOpen
             target={trigger}
             container={container}
-            placement={locale === "fa" ? "bottom-end" : "bottom-start"}
+            placement={locale !== "en" ? "bottom-end" : "bottom-start"}
             trigger="manual"
             fade={false}
             hideArrow

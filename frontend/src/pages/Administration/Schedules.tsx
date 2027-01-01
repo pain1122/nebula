@@ -49,7 +49,7 @@ const replaceSlice = (parameters: URLSearchParams, prefix: string, next: URLSear
   return result;
 };
 const slotTimestamp = (value: string, timezone: string, locale: ProductLocale) =>
-  new Intl.DateTimeFormat(locale === "fa" ? "fa-IR" : "en-US", {
+  new Intl.DateTimeFormat(locale === "fa" ? "fa-IR" : locale === "ar" ? "ar-EG" : "en-US", {
     timeZone: timezone,
     timeZoneName: "short",
     year: "numeric",

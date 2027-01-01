@@ -8,7 +8,7 @@ import type { Swiper as SwiperInstance } from "swiper";
 const DirectionalSwiper = forwardRef<SwiperRef, SwiperProps>(
   function DirectionalSwiper(props, ref) {
     const { i18n } = useTranslation();
-    const direction = i18n.resolvedLanguage === "fa" ? "rtl" : "ltr";
+    const direction = i18n.dir();
     const [instance, setInstance] = useState<SwiperInstance | null>(null);
     useEffect(() => {
       if (instance && !instance.destroyed) instance.changeLanguageDirection(direction);

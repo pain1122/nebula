@@ -9,6 +9,27 @@ final class MedicalContentProtocol
 {
     public const MAX_BYTES = 10485760;
 
+    // Dedicated editorial parser/socket only. The medical protocol stays at 10 MiB.
+    public const EDITORIAL_PDF_MAX_BYTES = 52428800;
+
+    public static function capacityFor(string $purpose): int
+    {
+        return match ($purpose) {
+            'medical' => self::MAX_BYTES,
+            'editorial_pdf' => self::EDITORIAL_PDF_MAX_BYTES,
+            default => throw new DomainException,
+        };
+    }
+
+    private static function admitsMime(string $purpose, string $mime): bool
+    {
+        return match ($purpose) {
+            'medical' => in_array($mime, ['application/pdf', 'image/jpeg', 'image/png'], true),
+            'editorial_pdf' => $mime === 'application/pdf',
+            default => false,
+        };
+    }
+
     public const MAX_HEADER = 2048;
 
     public static function deadline(int $seconds = 30): int
@@ -16,13 +37,13 @@ final class MedicalContentProtocol
         return hrtime(true) + $seconds * 1000000000;
     }
 
-    public function validateRemotely($stream, string $mime, MedicalContentPolicy $policy, int $capacity, mixed $path): array
+    public function validateRemotely($stream, string $mime, MedicalContentPolicy $policy, int $capacity, mixed $path, string $purpose = 'medical'): array
     {
         $socket = null;
         try {
-            if (! is_resource($stream) || ! in_array($mime, ['application/pdf', 'image/jpeg', 'image/png'], true)
+            if (! is_resource($stream) || ! self::admitsMime($purpose, $mime)
                 || ! is_string($path) || ! str_starts_with($path, '/') || strlen($path) > 100 || str_contains($path, "\0")
-                || $capacity < 1 || $capacity > self::MAX_BYTES || ! rewind($stream)) {
+                || $capacity < 1 || $capacity > self::capacityFor($purpose) || ! rewind($stream)) {
                 throw new DomainException;
             }
             $bytes = 0;
@@ -42,7 +63,7 @@ final class MedicalContentProtocol
                 throw new DomainException;
             }
             $header = ['version' => 1, 'nonce' => bin2hex(random_bytes(16)), 'bytes' => $bytes,
-                'sha256' => hash_final($hash), 'mime' => $mime, 'revision' => $policy->revision];
+                'sha256' => hash_final($hash), 'mime' => $mime, 'revision' => $policy->revisionForPurpose($purpose)];
             $deadline = self::deadline();
             $socket = @stream_socket_client('unix://'.$path, $errorCode, $errorMessage, 2);
             if (! is_resource($socket) || ! stream_set_blocking($socket, false)) {
@@ -66,8 +87,8 @@ final class MedicalContentProtocol
             }
             $reply = self::line($socket, $deadline);
             self::end($socket, $deadline);
-            self::assertReply($reply, $header);
-            if (! hash_equals($policy->revision, MedicalContentPolicy::current()->revision)) {
+            self::assertReply($reply, $header, $purpose);
+            if (! hash_equals($policy->revisionForPurpose($purpose), MedicalContentPolicy::current()->revisionForPurpose($purpose))) {
                 throw new DomainException;
             }
 
@@ -79,21 +100,21 @@ final class MedicalContentProtocol
         }
     }
 
-    public static function assertHeader(array $header, MedicalContentPolicy $policy): void
+    public static function assertHeader(array $header, MedicalContentPolicy $policy, string $purpose = 'medical'): void
     {
         $keys = array_keys($header);
         sort($keys);
         if ($keys !== ['bytes', 'mime', 'nonce', 'revision', 'sha256', 'version'] || $header['version'] !== 1
-            || ! is_int($header['bytes']) || $header['bytes'] < 1 || $header['bytes'] > self::MAX_BYTES
-            || ! is_string($header['mime']) || ! in_array($header['mime'], ['application/pdf', 'image/jpeg', 'image/png'], true)
+            || ! is_int($header['bytes']) || $header['bytes'] < 1 || $header['bytes'] > self::capacityFor($purpose)
+            || ! is_string($header['mime']) || ! self::admitsMime($purpose, $header['mime'])
             || ! is_string($header['nonce']) || ! preg_match('/^[a-f0-9]{32}$/D', $header['nonce'])
             || ! is_string($header['sha256']) || ! preg_match('/^[a-f0-9]{64}$/D', $header['sha256'])
-            || ! is_string($header['revision']) || ! hash_equals($policy->revision, $header['revision'])) {
+            || ! is_string($header['revision']) || ! hash_equals($policy->revisionForPurpose($purpose), $header['revision'])) {
             throw new DomainException;
         }
     }
 
-    public static function assertReply(array $reply, array $header): void
+    public static function assertReply(array $reply, array $header, string $purpose = 'medical'): void
     {
         $keys = array_keys($reply);
         sort($keys);
@@ -107,7 +128,7 @@ final class MedicalContentProtocol
             }
         }
         if (! is_string($reply['validator']) || ($header['mime'] === 'application/pdf'
-            ? $reply['validator'] !== 'qpdf-12.4.2/medical-v1'
+            ? $reply['validator'] !== ($purpose==='editorial_pdf'?'qpdf-12.4.2/editorial-v1':'qpdf-12.4.2/medical-v1')
             : ! preg_match('/^gd-(?:[0-9]+\.[0-9]+\.[0-9]+|bundled\/php-[0-9]+\.[0-9]+\.[0-9]+)\/medical-v1$/D', $reply['validator']))) {
             throw new DomainException;
         }

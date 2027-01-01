@@ -16,7 +16,8 @@ const ProfileDropdown = () => {
   const [loggingOut, setLoggingOut] = useState(false);
 
   const userName = userProfile?.name || t("product.role.admin");
-  const userRole = userProfile?.roles?.[0] || "admin";
+  const role = userProfile?.roles?.[0] ?? "admin";
+  const userRole = t(role === "root-admin" ? "product.role.rootAdmin" : `users.role.${role}`);
 
   const logout = async () => {
     if (loggingOut) return;

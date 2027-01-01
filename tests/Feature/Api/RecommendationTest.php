@@ -242,6 +242,41 @@ class RecommendationTest extends TestCase
         $this->assertDatabaseCount('jobs', 0);
     }
 
+    public function test_audience_matching_filters_before_the_six_card_limit(): void
+    {
+        $content = app(\App\Services\Content\ArticleContent::class);
+        $make = function (string $slug, string $language) use ($content): string {
+            $article = $this->articleFixture($this->admin, $slug);
+            $prepared = $content->prepare(['audience_language' => $language, 'translations' => [
+                'en' => ['title' => 'English '.$slug, 'body_html' => '<p>English</p>'],
+                'fa' => ['title' => 'Farsi '.$slug, 'body_html' => '<p>Farsi</p>'],
+                'ar' => ['title' => 'Arabic '.$slug, 'body_html' => '<p>Arabic</p>'],
+            ]]);
+            // Direct synthetic fixture only; ordinary authoring stays separately gated.
+            DB::table('article_versions')->where('article_id', $article->id)->update([
+                'schema_version' => 4, 'audience_language' => $language, 'translations' => json_encode($prepared['translations'], JSON_THROW_ON_ERROR),
+                'health_references' => '[]', 'content_hash' => $content->hash($prepared),
+            ]);
+
+            return $this->publishFixture($article, $this->admin)->public_id;
+        };
+        $english = array_map(fn ($i) => $make('english-'.$i, 'en'), range(1, 6));
+        $arabic = $make('arabic-article', 'ar');
+        $this->createRule(true, ['targets' => $english, 'priority' => 20] + $this->content());
+        $this->postJson(self::RULES, ['slug' => 'arabic-target'] + $this->body(true, ['targets' => [$arabic], 'priority' => 10] + $this->content()))->assertOk();
+        app(\App\Services\Content\ArticleAudienceIndex::class)->backfill();
+        config(['article_content.audience_enabled' => true]);
+        $this->actingAs($this->patient())->getJson('/api/my/recommendations?language=ar')->assertOk()
+            ->assertJsonCount(1, 'data.items')->assertJsonPath('data.items.0.article.id', $arabic)
+            ->assertJsonPath('data.items.0.article.content_language', 'ar');
+        $this->getJson('/api/my/recommendations?language=ar&label_language=fa')->assertOk()
+            ->assertJsonPath('data.items.0.article.id', $arabic)->assertJsonPath('data.items.0.explanation_language', 'fa');
+        $this->getJson('/api/my/recommendations?language=ar&label_language=en')->assertOk()
+            ->assertJsonPath('data.items.0.article.id', $arabic)->assertJsonPath('data.items.0.explanation_language', 'en');
+        $this->getJson('/api/my/recommendations?language=en')->assertOk()->assertJsonCount(6, 'data.items')->assertDontSee($arabic);
+        $this->getJson('/api/my/recommendations?language=fa')->assertOk()->assertJsonCount(0, 'data.items');
+    }
+
     public function test_assessment_supplies_age_and_measurement_filters_to_article_matching(): void
     {
         $this->travelTo(Carbon::parse('2026-11-06T00:10:00+03:30'));

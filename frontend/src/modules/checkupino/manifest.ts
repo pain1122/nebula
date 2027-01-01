@@ -49,6 +49,8 @@ export interface CheckupinoRouteLoaders {
   readonly adminSubmissionDetail: RouteLoader;
   readonly uploadLimits: RouteLoader;
   readonly generalSettings: RouteLoader;
+  readonly siteAppearance: RouteLoader;
+  readonly smsTemplates: RouteLoader;
   readonly booking: RouteLoader;
   readonly patientReservations: RouteLoader;
   readonly doctorReservations: RouteLoader;
@@ -58,6 +60,17 @@ export interface CheckupinoRouteLoaders {
 }
 
 const adminRoles = ["admin", "root-admin"] as const;
+
+// The main installation alone owns directory administration. This explicit route
+// set is shared by the panel router and navigation; it does not affect doctor
+// workplace options or hospital-local patient/clinical features.
+const centralHospitalDirectoryRoutes = new Set([
+  "admin.hospitals",
+  "admin.hospital-create",
+  "admin.hospital-detail",
+]);
+export const isCentralHospitalDirectoryRoute = (routeId: string) =>
+  centralHospitalDirectoryRoutes.has(routeId);
 
 export const createCheckupinoModule = (loaders: CheckupinoRouteLoaders) =>
   defineProductModule({
@@ -379,6 +392,22 @@ export const createCheckupinoModule = (loaders: CheckupinoRouteLoaders) =>
         titleKey: "generalSettings.title",
       },
       {
+        access: { audience: "authenticated", roles: ["admin", "root-admin"] },
+        breadcrumbs: [],
+        id: "admin.site-appearance",
+        load: loaders.siteAppearance,
+        path: "settings/site-appearance",
+        titleKey: "siteAppearance.title",
+      },
+      {
+        access: { audience: "authenticated", roles: ["admin", "root-admin"] },
+        breadcrumbs: [],
+        id: "admin.sms-templates",
+        load: loaders.smsTemplates,
+        path: "settings/sms-templates",
+        titleKey: "smsTemplates.title",
+      },
+      {
         access: { audience: "authenticated", roles: ["patient"] },
         breadcrumbs: [],
         id: "patient.booking",
@@ -387,7 +416,7 @@ export const createCheckupinoModule = (loaders: CheckupinoRouteLoaders) =>
         titleKey: "booking.title",
       },
       {
-        access: { audience: "authenticated", roles: ["patient"] },
+        access: { audience: "authenticated", roles: ["patient", "admin", "root-admin"] },
         breadcrumbs: [],
         id: "patient.articles",
         load: loaders.patientArticles,
@@ -395,7 +424,7 @@ export const createCheckupinoModule = (loaders: CheckupinoRouteLoaders) =>
         titleKey: "patientArticles.title",
       },
       {
-        access: { audience: "authenticated", roles: ["patient"] },
+        access: { audience: "authenticated", roles: ["patient", "admin", "root-admin"] },
         breadcrumbs: [{ labelKey: "patientArticles.title", routeId: "patient.articles" }],
         id: "patient.article-detail",
         load: loaders.patientArticleDetail,

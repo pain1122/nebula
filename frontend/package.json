@@ -65,6 +65,7 @@
         "moment": "2.30.1",
         "nouislider": "14.7.0",
         "nouislider-react": "^3.4.2",
+        "pdfjs-dist": "6.5.438",
         "prismjs": "^1.29.0",
         "prop-types": "15.8.1",
         "quill": "2.0.2",

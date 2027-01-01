@@ -65,6 +65,39 @@ class ClinicalOnboardingTest extends TestCase
         $this->assertDatabaseCount('audit_events', 2);
     }
 
+    public function test_hospital_installations_cannot_manage_the_hospital_directory(): void
+    {
+        $actor = User::factory()->admin()->create();
+        $hospital = MarketplaceHospital::factory()->create();
+        $path = '/api/admin/hospitals/'.$hospital->public_id;
+        $this->signIn($actor);
+        $this->getJson('/api/admin/hospitals')->assertOk();
+        $this->getJson('/api/admin/hospitals/create-context')->assertOk();
+        $this->getJson($path)->assertOk();
+
+        config(['settings.hospital_site' => true]);
+        $this->getJson('/api/admin/hospitals')->assertForbidden();
+        $this->getJson('/api/admin/hospitals/create-context')->assertForbidden();
+        $this->getJson($path)->assertForbidden();
+        $this->postJson('/api/admin/hospitals', [])->assertForbidden();
+        $this->putJson($path, [])->assertForbidden();
+        $this->withSession(['auth.password_confirmed_at' => 0]);
+        $this->postJson('/api/admin/hospitals', [])->assertForbidden();
+        $this->putJson($path, [])->assertForbidden();
+        $this->getJson('/api/admin/hospital-provisioning')->assertForbidden();
+        $this->assertDatabaseCount('marketplace_hospitals', 1);
+        $this->assertDatabaseCount('audit_events', 0);
+        $this->getJson('/api/admin/clinical-accounts/create-context')->assertOk();
+
+        config(['settings.hospital_site' => false]);
+        $this->signIn(User::factory()->rootAdmin()->create());
+        $this->getJson('/api/admin/hospitals')->assertOk();
+        $this->getJson('/api/admin/hospitals/create-context')->assertOk();
+        $this->getJson($path)->assertOk();
+        $this->postJson('/api/admin/hospitals', [])->assertUnprocessable();
+        $this->putJson($path, [])->assertUnprocessable();
+    }
+
     public function test_manual_clinical_creation_is_fixed_role_private_and_creates_a_verified_profile_only_when_requested(): void
     {
         $this->signIn(User::factory()->admin()->create());
@@ -109,6 +142,8 @@ class ClinicalOnboardingTest extends TestCase
         $this->assertTrue($newPatient->is(app(PatientAccessLinks::class)->redeem(
             parse_url($url, PHP_URL_FRAGMENT), 'Synthetic Clinician', $patient['phone'],
         )));
+        $this->getJson('/api/admin/clinical-accounts/'.$newPatient->public_id.'/registration')
+            ->assertOk()->assertJsonPath('data.access_url', $url);
         $this->getJson('/api/admin/users/'.$newPatient->id)->assertOk()->assertJsonMissingPath('data.credentials')->assertDontSee($password);
     }
 
@@ -128,6 +163,74 @@ class ClinicalOnboardingTest extends TestCase
         $this->withSession(['auth.password_confirmed_at' => 0])->putJson($path.'/account-state', [
             'account_state' => 'closed', 'reason' => 'Synthetic account closure',
         ])->assertStatus(423);
+    }
+
+    public function test_staff_edit_the_existing_patient_registration_in_place(): void
+    {
+        Storage::fake('local');
+        config(['auth.patient_access.enabled' => true, 'auth.patient_access.panel_origin' => 'http://localhost:3000']);
+        $staff = User::factory()->admin()->create();
+        $patient = User::factory()->patient()->create(['NID' => null]);
+        $otherPatient = User::factory()->patient()->create();
+        $path = '/api/admin/clinical-accounts/'.$patient->public_id.'/registration';
+        $issuePath = '/api/admin/clinical-accounts/'.$patient->public_id.'/access-link';
+
+        $this->getJson($path)->assertUnauthorized();
+        $this->postJson($issuePath)->assertUnauthorized();
+        $this->signIn($otherPatient)->getJson($path)->assertForbidden();
+        $this->postJson($issuePath)->assertForbidden();
+        $this->signIn(User::factory()->doctor()->create())->getJson($path)->assertForbidden();
+        $this->postJson($issuePath)->assertForbidden();
+        $this->signIn($staff);
+        $this->getJson('/api/admin/clinical-accounts/'.$staff->public_id.'/registration')->assertNotFound();
+        $initial = $this->getJson($path)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('data.fields.email', $patient->email)
+            ->assertJsonPath('data.fields.NID', null)
+            ->assertJsonPath('data.access_url', null)
+            ->assertJsonMissingPath('data.fields.password')->json('data');
+        $url = $this->postJson($issuePath)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('data.patient_id', $patient->public_id)->json('data.access_url');
+        $this->postJson($issuePath)->assertOk()->assertJsonPath('data.access_url', $url);
+        $this->getJson($path)->assertOk()->assertJsonPath('data.access_url', $url);
+        $this->getJson('/api/admin/users/'.$patient->id)->assertOk()->assertJsonPath('data.user.email', null);
+        $body = [
+            'confirmed' => true,
+            'expected_revision' => $initial['revision'],
+            'first_name' => 'Updated',
+            'last_name' => 'Patient',
+            'email' => 'updated-registration@example.test',
+            'phone' => '09000000175',
+            'NID' => '1234567893',
+            'birth_date' => '1990-01-02',
+            'patient_status' => 'trial',
+        ];
+        $this->withSession(['auth.password_confirmed_at' => 0])->putJson($path, $body)->assertStatus(423);
+        $this->signIn($staff)->putJson($path, [...$body, 'role' => 'admin'])->assertUnprocessable();
+        $this->putJson($path, [...$body, 'email' => $otherPatient->email])
+            ->assertUnprocessable()->assertJsonValidationErrors('email');
+        $this->putJson($path, $body)->assertOk()->assertJsonPath('data.patient_id', $patient->public_id)
+            ->assertJsonPath('data.fields.phone', $body['phone'])
+            ->assertJsonPath('data.fields.birth_date', $body['birth_date'])
+            ->assertJsonPath('data.access_url', $url)
+            ->assertJsonMissingPath('data.credentials');
+        $this->putJson($path, $body)->assertConflict();
+        $this->getJson($path)->assertOk()->assertJsonPath('data.access_url', $url);
+        $token = parse_url($url, PHP_URL_FRAGMENT);
+        $links = app(PatientAccessLinks::class);
+        $this->assertNull($links->redeem($token, $patient->name, $patient->phone));
+        $this->assertTrue($patient->is($links->redeem($token, 'Updated Patient', $body['phone'])));
+
+        $updated = $patient->fresh();
+        $this->assertSame('Updated Patient', $updated->name);
+        $this->assertSame($patient->password, $updated->password);
+        $this->assertSame(['patient'], $updated->getRoleNames()->all());
+        $this->assertNull($updated->email_verified_at);
+        $this->assertDatabaseCount('users', 4);
+        $this->assertDatabaseHas('users', ['id' => $otherPatient->id, 'email' => $otherPatient->email]);
+        $audit = \App\Models\AuditEvent::query()->sole();
+        $this->assertSame('admin.patient.registration.updated', $audit->action);
+        $this->assertEqualsCanonicalizing(array_diff(array_keys($body), ['confirmed', 'expected_revision']), $audit->after['changed_fields']);
+        $this->signIn(User::factory()->rootAdmin()->create())->getJson($path)->assertOk()->assertJsonPath('data.access_url', $url);
     }
 
     public function test_doctor_selects_two_hospitals_with_independent_days_and_doctor_owned_prices(): void

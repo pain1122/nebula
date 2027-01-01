@@ -136,12 +136,25 @@ const UserDirectory = ({ scope }: { readonly scope?: DirectoryScope }) => {
                 {t("adminManage.activity")}
               </Link>
             ) : null}
+            {scope === "patient" && row.original.role === "patient" && (
+              <Link
+                className="btn btn-sm btn-light"
+                aria-label={t("users.editNamed", { name: row.original.name || missing })}
+                to={`/patients/new?edit=${encodeURIComponent(row.original.public_id)}`}
+              >
+                {t("users.edit")}
+              </Link>
+            )}
             <Link
               className="btn btn-sm btn-light"
-              aria-label={t("users.editNamed", { name: row.original.name || missing })}
+              aria-label={
+                scope === "patient"
+                  ? undefined
+                  : t("users.editNamed", { name: row.original.name || missing })
+              }
               to={`/users/${encodeURIComponent(row.original.public_id)}?${canonical}${scope ? `&directory=${scope}s` : ""}`}
             >
-              {t("users.edit")}
+              {t(scope === "patient" ? "profileOverview.title" : "users.edit")}
             </Link>
             {scope && (scope === "patient" || row.original.doctor_profile) ? (
               <>

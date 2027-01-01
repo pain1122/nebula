@@ -73,3 +73,22 @@ Thumbs.db
 # Keep generated runtime receipts and screenshots on the operator's device.
 /docs/deployment/evidence/*
 !/docs/deployment/evidence/README.md
+
+# Private delivery inputs and output. Reproducible source SQL belongs in scripts.
+/*.sql
+/*.sql.gz
+/*.csv
+/*.pdf
+/*.zip
+/*.tar
+/*.tar.gz
+/*.7z
+/*.xlsx
+/*.pem
+/*.key
+/*.pfx
+/*.har
+/receipts/
+/exports/
+/backups/
+/frontend/public/dev-fixtures/

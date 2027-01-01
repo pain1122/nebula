@@ -1,8 +1,11 @@
+import { configureStore } from "@reduxjs/toolkit";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createInstance } from "i18next";
 import { I18nextProvider, initReactI18next } from "react-i18next";
+import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import type { TransportRequest, TransportResponse } from "../core";
 import en from "../locales/en.json";
@@ -13,6 +16,7 @@ import DoctorLocationEditor from "../pages/Users/DoctorLocationEditor";
 import PatientIntake from "../pages/Questionnaire/PatientIntake";
 import { TransportError, classifyWireFailure } from "../modules/checkupino/api/wire";
 import { clinicalRequest, hospitalList } from "../modules/checkupino/profiles/onboarding";
+import { checkupinoApi } from "../modules/checkupino/query/api";
 
 const { execute, listeners, actor } = vi.hoisted(() => ({
   execute: vi.fn<(r: TransportRequest) => Promise<TransportResponse<unknown>>>(),
@@ -147,7 +151,7 @@ const receipt = (accountRole: "doctor" | "patient") => ({
   },
   ...(accountRole === "patient" ? { credentials: patientCredentials } : {}),
 });
-async function page(element: ReactNode, lang = "en") {
+async function page(element: ReactNode, lang = "en", path = "/") {
   const i18n = Object.assign(createInstance(), {
     reportNamespaces: { addUsedNamespaces: () => {}, getUsedNamespaces: () => [] },
   });
@@ -158,7 +162,7 @@ async function page(element: ReactNode, lang = "en") {
     interpolation: { escapeValue: false },
   });
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <I18nextProvider i18n={i18n}>{element}</I18nextProvider>
     </MemoryRouter>,
   );
@@ -169,7 +173,9 @@ beforeEach(() => {
   sessionStorage.clear();
   actor.id = 2;
   actor.status = "authenticated";
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
 });
+afterEach(() => vi.restoreAllMocks());
 const enter = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const accountFields = (copy = en, doctor = false) => {
@@ -194,6 +200,182 @@ const waitForAccountFields = (copy = en) =>
   waitFor(() => expect(screen.getByLabelText(copy["onboarding.field.first_name"])).toBeEnabled());
 
 describe("approved clinical onboarding", () => {
+  it.each(["en", "fa"] as const)(
+    "prefills and updates the same patient in the %s onboarding form",
+    async (language) => {
+      const copy = language === "fa" ? fa : en;
+      const path = `${accounts}/${publicId}/registration`;
+      let registration = {
+        patient_id: publicId,
+        active: true,
+        revision,
+        access_url: null as string | null,
+        can_issue_access_link: false,
+        fields: {
+          first_name: "Synthetic",
+          last_name: "Person",
+          email: "synthetic@example.test",
+          phone: null as string | null,
+          birth_date: "1990-01-01",
+          NID: "1234567890",
+          patient_status: "free",
+        },
+      };
+      execute.mockImplementation(async (request) => {
+        if (request.path !== path) throw new Error("Unexpected registration request");
+        if (request.method === "PUT") {
+          registration = {
+            ...registration,
+            revision: "b".repeat(64),
+            can_issue_access_link: true,
+            fields: { ...registration.fields, phone: "09000000123", email: "edited@example.test" },
+          };
+        }
+        return reply(registration);
+      });
+      await page(<PatientCreate />, language, `/patients/new?edit=${publicId}`);
+      await waitForAccountFields(copy);
+      expect(
+        screen.getByRole("heading", { level: 1, name: copy["onboarding.editPatient"] }),
+      ).toBeVisible();
+      expect(screen.getByLabelText(copy["onboarding.field.email"])).toHaveValue(
+        "synthetic@example.test",
+      );
+      expect(screen.getByLabelText(copy["onboarding.field.phone"])).toHaveValue("");
+      expect(screen.getByLabelText(copy["onboarding.field.NID"])).toHaveValue("1234567890");
+      expect(screen.getByRole("button", { name: copy["articleAssignments.choose"] })).toBeVisible();
+      enter(copy["onboarding.field.email"], "edited@example.test");
+      enter(copy["onboarding.field.phone"], "09000000123");
+      fireEvent.click(screen.getByRole("checkbox", { name: copy["doctorPractice.confirm"] }));
+      fireEvent.click(screen.getByRole("button", { name: copy["users.save"] }));
+      expect(await screen.findByText(copy["users.saved"])).toBeVisible();
+      await waitForAccountFields(copy);
+      expect(screen.getByLabelText(copy["onboarding.field.email"])).toHaveValue(
+        "edited@example.test",
+      );
+      expect(
+        screen.queryByRole("dialog", { name: copy["onboarding.patientAdded"] }),
+      ).not.toBeInTheDocument();
+      expect(execute.mock.calls.map(([request]) => request.path)).toEqual([path, path, path, path]);
+      expect(execute.mock.calls.find(([request]) => request.method === "PUT")?.[0].body).toEqual({
+        email: "edited@example.test",
+        phone: "09000000123",
+        confirmed: true,
+        expected_revision: revision,
+      });
+    },
+  );
+
+  it("creates a link for older patients on demand and copies it from above the edit form", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText");
+    execute.mockImplementation(async (request) => {
+      if (request.method === "POST") {
+        expect(request.path).toBe(`${accounts}/${publicId}/access-link`);
+        return reply({ patient_id: publicId, access_url: patientCredentials.access_url });
+      }
+      return reply({
+        patient_id: publicId,
+        active: true,
+        revision,
+        access_url: null,
+        can_issue_access_link: true,
+        fields: {
+          first_name: "Synthetic",
+          last_name: "Person",
+          email: "synthetic@example.test",
+          phone: "09000000123",
+          birth_date: "1990-01-01",
+          NID: "1234567890",
+          patient_status: "free",
+        },
+      });
+    });
+    await page(<PatientCreate />, "en", `/patients/new?edit=${publicId}`);
+    const box = await screen.findByRole("region", { name: en["onboarding.patientAccessLink"] });
+    const name = screen.getByLabelText(en["onboarding.field.first_name"]);
+    expect(box.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(execute.mock.calls.every(([request]) => request.method === "GET")).toBe(true);
+    await user.click(within(box).getByRole("button", { name: en["onboarding.createAccessLink"] }));
+    expect(await within(box).findByRole("textbox")).toHaveValue(patientCredentials.access_url);
+    await user.click(within(box).getByRole("button", { name: en["onboarding.copyAccessLink"] }));
+    expect(writeText).toHaveBeenCalledWith(patientCredentials.access_url);
+    expect(await within(box).findByRole("status")).toHaveTextContent(
+      en["onboarding.accessLinkCopied"],
+    );
+  });
+
+  it("saves the article choices and resets the patient form for another account", async () => {
+    const article = {
+      id: publicId,
+      title: "Synthetic reading",
+      content_language: "en",
+      assigned: false,
+    };
+    let submitted = false;
+    const refreshedContext = { ...context, revision: "b".repeat(64) };
+    execute.mockImplementation(async (request) => {
+      if (request.path === accounts + "/article-options") {
+        return {
+          status: 200,
+          headers: {},
+          data: {
+            success: true,
+            data: [article],
+            meta: { pagination: { current_page: 1, last_page: 1, per_page: 12, total: 1 } },
+          },
+        };
+      }
+      if (request.path === defaultIntakePath) return reply({ assessment: null });
+      if (request.method === "GET") return reply(submitted ? refreshedContext : context);
+      submitted = true;
+      return reply(receipt("patient"));
+    });
+    const store = configureStore({
+      reducer: { [checkupinoApi.reducerPath]: checkupinoApi.reducer },
+      middleware: (getDefaultMiddleware) => getDefaultMiddleware().concat(checkupinoApi.middleware),
+    });
+    await page(
+      <Provider store={store}>
+        <PatientCreate />
+      </Provider>,
+    );
+    await waitForAccountFields();
+    accountFields();
+    fireEvent.click(screen.getByRole("button", { name: en["articleAssignments.choose"] }));
+    const dialog = within(
+      await screen.findByRole("dialog", { name: en["articleAssignments.choose"] }),
+    );
+    fireEvent.click(await dialog.findByRole("button", { name: en["articleAssignments.add"] }));
+    expect(dialog.getByText(en["articleAssignments.selected"])).toBeVisible();
+    fireEvent.click(dialog.getByText(en["medical.close"], { selector: "button" }));
+    expect(screen.getByText(article.title)).toBeVisible();
+    expect(execute.mock.calls.every(([request]) => request.method === "GET")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: en["users.create"] }));
+    const confirmation = within(
+      await screen.findByRole("dialog", { name: en["onboarding.patientAdded"] }),
+    );
+    expect(
+      execute.mock.calls.find(([request]) => request.method === "POST")?.[0].body,
+    ).toMatchObject({ role: "patient", article_ids: [article.id] });
+    expect(window.scrollTo).toHaveBeenCalledWith({ top: 0 });
+    fireEvent.click(confirmation.getByText(en["adminManage.close"], { selector: "button" }));
+    await waitForAccountFields();
+    for (const key of ["first_name", "last_name", "email", "phone", "birth_date", "NID"] as const)
+      expect(screen.getByLabelText(en[`onboarding.field.${key}`])).toHaveValue("");
+    expect(screen.getByRole("checkbox", { name: en["doctorPractice.confirm"] })).not.toBeChecked();
+    expect(screen.queryByText(article.title)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: en["users.create"] })).toBeDisabled();
+
+    accountFields();
+    enter(en["onboarding.field.email"], "another-patient@example.test");
+    fireEvent.click(screen.getByRole("button", { name: en["users.create"] }));
+    await screen.findByRole("dialog", { name: en["onboarding.patientAdded"] });
+    const secondWrite = execute.mock.calls.filter(([request]) => request.method === "POST").at(1);
+    expect(secondWrite?.[0].body).toMatchObject({ expected_revision: refreshedContext.revision });
+    expect(secondWrite?.[0].body).not.toHaveProperty("article_ids");
+  });
+
   it("passes search and paging through the transport query contract rather than the plain path", async () => {
     execute.mockResolvedValue(reply({ hospitals: [hospital], page: 2, last_page: 2, total: 21 }));
     await clinicalRequest(
@@ -380,6 +562,10 @@ describe("approved clinical onboarding", () => {
       if (operator) {
         const dialog = await screen.findByRole("dialog", { name: copy["onboarding.patientAdded"] });
         fireEvent.keyDown(dialog, { key: "Escape" });
+        expect(
+          screen.getByRole("checkbox", { name: copy["intake.operatorConsent"] }),
+        ).not.toBeChecked();
+        expect(screen.getByRole("checkbox", { name: "Heart failure" })).not.toBeChecked();
       }
       expect(await screen.findByRole("link", { name: title })).toHaveAttribute(
         "href",
@@ -534,12 +720,15 @@ describe("approved clinical onboarding", () => {
       enter(copy["onboarding.field.name"], "Synthetic clinic");
       enter(copy["onboarding.field.slug"], "synthetic-clinic");
       expect(screen.queryByLabelText(copy["adminManage.reason"])).toBeNull();
+      expect(screen.queryByLabelText(copy["onboarding.field.timezone"])).toBeNull();
+      expect(screen.queryByLabelText(copy["onboarding.field.country_code"])).toBeNull();
       fireEvent.click(screen.getByRole("checkbox", { name: copy["doctorPractice.confirm"] }));
       fireEvent.click(screen.getByRole("button", { name: copy["users.save"] }));
       await screen.findByText(copy["users.saved"]);
       expect(execute.mock.calls.find(([r]) => r.method === "POST")?.[0].body).toMatchObject({
         name: "Synthetic clinic",
         timezone: "Asia/Tehran",
+        country_code: "IR",
         confirmed: true,
       });
       expect(execute.mock.calls.find(([r]) => r.method === "POST")?.[0].body).not.toHaveProperty(

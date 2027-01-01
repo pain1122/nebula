@@ -67,6 +67,20 @@ interface TableCopy {
 }
 
 const tableCopy: Readonly<Record<ProductLocale, TableCopy>> = {
+  ar: {
+    empty: "لا توجد صفوف للعرض.",
+    firstPage: "الصفحة الأولى",
+    lastPage: "الصفحة الأخيرة",
+    nextPage: "الصفحة التالية",
+    page: "الصفحة",
+    pageSize: "عدد الصفوف في الصفحة",
+    previousPage: "الصفحة السابقة",
+    search: "بحث",
+    selectRow: "تحديد الصف",
+    selectedCount: "الصفوف المحددة",
+    sortAscending: "فرز تصاعدي",
+    sortDescending: "فرز تنازلي",
+  },
   en: {
     empty: "No rows are available.",
     firstPage: "First page",

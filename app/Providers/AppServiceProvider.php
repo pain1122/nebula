@@ -26,7 +26,13 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(\App\Services\Auth\SmsOtpSender::class, function () {
+            return new \App\Services\Auth\FaraPayamakOtpSender(
+                (string) config('auth.patient_access.fara_payamak.username'),
+                (string) config('auth.patient_access.fara_payamak.api_key'),
+                app(\App\Services\Auth\SmsTemplateSettings::class)->requiredPattern(\App\Enums\SmsTemplatePurpose::PatientOtp),
+            );
+        });
     }
 
     /**

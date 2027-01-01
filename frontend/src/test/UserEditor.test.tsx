@@ -30,18 +30,19 @@ vi.mock("../modules/checkupino/api/transport", async (importOriginal) => ({
 
 const record: AdminUser = {
   id: 7,
-  public_id: "01-EDITOR-USER",
+  revision: "a".repeat(64),
+  public_id: "01m4hfgan168p6q5ftp528285f",
   first_name: "Ada",
   last_name: "Sample",
   name: "Ada Sample",
-  email: "ada@example.test",
-  phone: "09123456789",
-  birth_date: "1990-04-15",
-  NID: "0012345678",
-  city: "Tehran",
-  country: "Iran",
-  zip_code: "1234567890",
-  bio: "Preserve this profile",
+  email: null,
+  phone: null,
+  birth_date: null,
+  NID: null,
+  city: null,
+  country: null,
+  zip_code: null,
+  bio: null,
   role: "patient",
   patient_status: "trial",
   account_state: "active",
@@ -118,6 +119,50 @@ afterEach(() => {
 });
 
 describe("real user editor", () => {
+  it("edits a patient's shared reading list without submitting the profile draft", async () => {
+    const user = userEvent.setup();
+    const articleId = "01m4hfgan168p6q5ftp528285e";
+    const path = `/api/admin/clinical-accounts/${record.public_id}/article-assignments`;
+    let assigned = false;
+    execute.mockImplementation(async (request) => {
+      if (request.path === path) {
+        return {
+          status: 200,
+          headers: {},
+          data: {
+            success: true,
+            data: [{ id: articleId, title: "Synthetic reading", content_language: "en", assigned }],
+            meta: { pagination: { current_page: 1, last_page: 1, per_page: 12, total: 1 } },
+          },
+        };
+      }
+      if (request.path === `${path}/${articleId}` && request.method === "PUT") {
+        assigned = true;
+        return response({ article_id: articleId, assigned });
+      }
+      return response();
+    });
+    await renderEditor({ id: record.id });
+    const firstName = await screen.findByRole("textbox", { name: /^First name/ });
+    fireEvent.change(firstName, { target: { value: "Edited" } });
+    await user.click(screen.getByRole("button", { name: en["articleAssignments.choose"] }));
+    const dialog = within(
+      await screen.findByRole("dialog", { name: en["articleAssignments.choose"] }),
+    );
+    await user.click(await dialog.findByRole("button", { name: en["articleAssignments.add"] }));
+    expect(await dialog.findByText(en["articleAssignments.recommended"])).toBeVisible();
+    await user.click(dialog.getByText(en["medical.close"], { selector: "button" }));
+    expect(screen.getByRole("textbox", { name: /^First name/ })).toHaveValue("Edited");
+    expect(
+      execute.mock.calls
+        .filter(([request]) => request.method === "PUT")
+        .map(([request]) => ({
+          path: request.path,
+          body: request.body,
+        })),
+    ).toEqual([{ path: `${path}/${articleId}`, body: { assigned: true } }]);
+  });
+
   it.each(["en", "fa"] as const)("renders complete %s labels and role limits", async (locale) => {
     await renderEditor({ locale });
     const dialog = screen.getByRole("dialog");
@@ -178,9 +223,11 @@ describe("real user editor", () => {
     expect(document.getElementById("user-password")).toHaveValue("");
   });
 
-  it("fetches full details before edit and preserves optional fields without sending passwords", async () => {
+  it("loads a revision and sends only editable account fields", async () => {
     const { saved } = await renderEditor({ id: 7 });
-    expect(await screen.findByLabelText("Biography")).toHaveValue(record.bio);
+    expect(await screen.findByLabelText(/^First name/)).toHaveValue(record.first_name);
+    expect(screen.queryByLabelText("Biography")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Email/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/New password/)).not.toBeInTheDocument();
     fireEvent.change(document.getElementById("user-last_name")!, { target: { value: "Updated" } });
     submit();
@@ -190,15 +237,14 @@ describe("real user editor", () => {
       expect.objectContaining({ method: "GET", path: "/api/admin/users/7" }),
     );
     const write = execute.mock.calls.find(([request]) => request.method === "PUT")![0];
-    expect(write.body).toMatchObject({
+    expect(write.body).toEqual({
+      expected_revision: record.revision,
+      first_name: record.first_name,
       last_name: "Updated",
-      bio: record.bio,
-      country: "Iran",
-      zip_code: record.zip_code,
       patient_status: "trial",
+      reason: null,
+      role: "patient",
     });
-    expect(write.body).not.toHaveProperty("password");
-    expect(write.body).not.toHaveProperty("password_confirmation");
   });
 
   it("shows detail failure and retries without enabling an incomplete edit", async () => {
@@ -207,7 +253,7 @@ describe("real user editor", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("editor-probe");
     expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByLabelText("Biography")).toHaveValue(record.bio);
+    expect(await screen.findByLabelText(/^First name/)).toHaveValue(record.first_name);
   });
 
   it("maps server validation, keeps the form open, and does not retry a rejected write", async () => {

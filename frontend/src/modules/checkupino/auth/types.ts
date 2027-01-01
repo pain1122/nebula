@@ -24,3 +24,14 @@ export interface PatientAccessCredentials {
   readonly full_name: string;
   readonly phone: string;
 }
+
+export interface PatientOtpRequestCredentials {
+  readonly code: string;
+  readonly full_name: string;
+  readonly phone: string;
+}
+
+export interface PatientOtpVerifyCredentials {
+  readonly challenge_id: string;
+  readonly otp: string;
+}

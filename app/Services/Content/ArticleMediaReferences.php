@@ -3,6 +3,7 @@
 namespace App\Services\Content;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Database\Connection;
 use UnexpectedValueException;
 
 final class ArticleMediaReferences
@@ -11,7 +12,7 @@ final class ArticleMediaReferences
         private readonly ArticlePresentation $presentation) {}
 
     /** Only IDs and bilingual alt text cross the write boundary. All immutable metadata is server-resolved. */
-    public function resolve(array $input): array
+    public function resolve(array $input, array $languages = ArticleAudience::LEGACY_LANGUAGES): array
     {
         if (($input['thumbnail'] ?? null) !== null) {
             abort_unless(is_array($input['thumbnail']) && ! array_diff(array_keys($input['thumbnail']), ['id', 'alt']), 422);
@@ -25,17 +26,17 @@ final class ArticleMediaReferences
             $thumbnail = $input['thumbnail'];
             abort_unless(is_array($thumbnail) && ! array_diff(array_keys($thumbnail), ['id', 'alt']), 422);
             $row = $this->resolveAsset($thumbnail['id'] ?? null, $policy);
-            $result['thumbnail'] = ['asset' => $this->eligibility->snapshot($row), 'alt' => $this->presentation->alt($thumbnail['alt'] ?? [])];
+            $result['thumbnail'] = ['asset' => $this->eligibility->snapshot($row), 'alt' => $this->presentation->alt($thumbnail['alt'] ?? [], $languages)];
         }
         $inline = $input['inline'] ?? [];
         abort_unless(is_array($inline) && array_is_list($inline) && count($inline) <= 30, 422);
         foreach ($inline as $reference) {
-            abort_unless(is_array($reference) && ! array_diff(array_keys($reference), ['id', 'language']) && in_array($reference['language'] ?? null, ['en', 'fa'], true), 422);
+            abort_unless(is_array($reference) && ! array_diff(array_keys($reference), ['id', 'language']) && in_array($reference['language'] ?? null, $languages, true), 422);
             $row = $this->resolveAsset($reference['id'] ?? null, $policy);
             $result['inline'][] = ['asset' => $this->eligibility->snapshot($row), 'language' => $reference['language']];
         }
 
-        return $this->presentation->prepare($result, true);
+        return $this->presentation->prepare($result, true, $languages);
     }
 
     private function resolveAsset(mixed $id, array $policy): object
@@ -61,11 +62,11 @@ final class ArticleMediaReferences
         }
     }
 
-    public function links(array $presentation): array
+    public function links(array $presentation, array $languages = ArticleAudience::LEGACY_LANGUAGES): array
     {
         $links = [];
         if ($presentation['thumbnail'] !== null) {
-            foreach (['en', 'fa'] as $language) {
+            foreach ($languages as $language) {
                 $links[] = ['asset' => $presentation['thumbnail']['asset'], 'usage' => 'thumbnail', 'language' => $language];
             }
         }
@@ -77,9 +78,9 @@ final class ArticleMediaReferences
         return $links;
     }
 
-    public function store(int $articleId, int $version, array $presentation): void
+    public function store(int $articleId, int $version, array $presentation, array $languages = ArticleAudience::LEGACY_LANGUAGES): void
     {
-        foreach ($this->links($presentation) as $link) {
+        foreach ($this->links($presentation, $languages) as $link) {
             $row = DB::table('article_media_assets')->where('public_id', $link['asset']['id'])->first();
             if ($row === null || $this->eligibility->snapshot($row) !== $link['asset']) {
                 throw new UnexpectedValueException('Editorial image reference mismatch.');
@@ -89,11 +90,16 @@ final class ArticleMediaReferences
         }
     }
 
-    public function assertStored(object $version, array $presentation): void
+    public function assertStored(object $version, array $presentation, array $languages = ArticleAudience::LEGACY_LANGUAGES, ?Connection $sharedCatalog = null): void
     {
-        $expected = $this->links($presentation);
+        $expected = $this->links($presentation, $languages);
         $actual = [];
-        foreach (DB::table('article_version_media')->where('article_id', $version->article_id)->where('version', $version->version)->limit(33)->get() as $link) {
+        foreach (($sharedCatalog ?? DB::connection())->table('article_version_media')->where('article_id', $version->article_id)->where('version', $version->version)->limit(31 + count($languages))->get() as $link) {
+            if ($sharedCatalog !== null) {
+                // Exact immutable metadata from current published links, not raw storage or private asset inventory.
+                $actual[] = ['asset' => ['id' => $link->asset_public_id, 'checksum_sha256' => $link->checksum_sha256, 'mime_type' => $link->mime_type, 'size_bytes' => (int)$link->size_bytes, 'width' => (int)$link->width, 'height' => (int)$link->height], 'usage' => $link->usage, 'language' => $link->language];
+                continue;
+            }
             $row = DB::table('article_media_assets')->find($link->asset_id);
             if ($row === null || $row->purpose !== 'article_editorial' || $row->disk !== 'article-media' || $link->checksum_sha256 !== $row->checksum_sha256) {
                 throw new UnexpectedValueException('Stored editorial reference is unavailable.');
@@ -108,7 +114,7 @@ final class ArticleMediaReferences
 
     public function blockers(array $working): array
     {
-        $links = isset($working['presentation']) ? $this->links($working['presentation']) : [];
+        $links = isset($working['presentation']) ? $this->links($working['presentation'], ($working['schema_version'] ?? 0) >= 4 ? ArticleAudience::LANGUAGES : ArticleAudience::LEGACY_LANGUAGES) : [];
         if ($links === []) {
             return [];
         }

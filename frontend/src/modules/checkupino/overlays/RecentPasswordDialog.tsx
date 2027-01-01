@@ -85,6 +85,14 @@ interface PasswordCopy {
 }
 
 const passwordCopy: Readonly<Record<ProductLocale, PasswordCopy>> = {
+  ar: {
+    action: "تأكيد كلمة المرور",
+    cancel: "إلغاء",
+    description: "أدخل كلمة المرور الحالية لمتابعة هذا الإجراء الحساس.",
+    passwordError: "أدخل كلمة المرور الحالية.",
+    passwordLabel: "كلمة المرور الحالية",
+    title: "تأكيد هويتك",
+  },
   en: {
     action: "Confirm password",
     cancel: "Cancel",
@@ -196,7 +204,7 @@ const OpenRecentPasswordDialog = ({
       <section
         aria-labelledby={promptId}
         className="border rounded p-3 mt-3"
-        dir={locale === "fa" ? "rtl" : "ltr"}
+        dir={locale === "en" ? "ltr" : "rtl"}
         lang={locale}
       >
         <h6 id={promptId}>{copy.title}</h6>

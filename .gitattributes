@@ -10,3 +10,27 @@
 /.github export-ignore
 CHANGELOG.md export-ignore
 .styleci.yml export-ignore
+
+# Preserve the byte-exact public web manifest in Windows and Linux release builds.
+/frontend/public/manifest.json text eol=crlf
+# Preserve the accepted overlay and third-party module bytes on checkout.
+/app/Console/Commands/HospitalProvisioningWorker.php text eol=crlf
+/app/Console/Commands/LocalHospitalProvisioning.php text eol=crlf
+/app/Http/Controllers/Api/Admin/ClinicalAccountController.php text eol=crlf
+/app/Http/Controllers/Api/Admin/HospitalProvisioningController.php text eol=crlf
+/app/Http/Controllers/Auth/PatientAccessOtpController.php -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+/app/Jobs/SendPatientAccessOtp.php -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+/app/Providers/AppServiceProvider.php text eol=crlf
+/app/Services/Auth/FaraPayamakOtpSender.php -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+/app/Services/Auth/PatientAccessOtpFlow.php text eol=crlf
+/app/Services/Auth/ShortPatientAccessLinks.php -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+/app/Services/Auth/SmsOtpSender.php -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+/app/Services/Content/ArticlePdfProvenance.php -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+/app/Services/Provisioning/LocalProvisioningQueue.php text eol=crlf
+/app/Services/Provisioning/ProvisioningPlan.php text eol=crlf
+/app/Support/EditorialPdfStructurePolicy.php -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+/config/auth.php text eol=crlf
+/frontend/src/Layouts/TwoColumnLayout/index.tsx -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+/frontend/src/modules/checkupino/content/PhysicalBook.css -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+/frontend/src/vendor/stpageflip/page-flip.module.js -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+/routes/console.php text eol=crlf

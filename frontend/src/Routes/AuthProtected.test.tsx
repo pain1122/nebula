@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
@@ -96,36 +96,21 @@ describe("patient panel assessment gate", () => {
     </MemoryRouter>
   );
 
-  it("holds a patient deep link until the server confirms the submitted assessment", async () => {
+  it.each([
+    [null, false],
+    [{ state: "required", intake_id: intake }, false],
+    [{ state: "complete" }, false],
+    [null, true],
+  ] as const)("opens invitation deep links without assessment status %j", (data, error) => {
     profile.roles = ["patient"];
     profile.signed_in_with_patient_link = true;
-    assessment.data = null;
-    assessment.error = false;
-    assessment.refetch.mockClear();
-    const view = render(panel());
-    expect(screen.queryByText("Private article library")).toBeNull();
-    assessment.data = { state: "required", intake_id: intake };
-    view.rerender(panel());
-    fireEvent.click(await screen.findByRole("button", { name: intake }));
-    expect(assessment.refetch).toHaveBeenCalledOnce();
-    expect(screen.queryByText("Private article library")).toBeNull();
-
-    assessment.data = { state: "complete" };
-    view.rerender(panel());
-    expect(screen.getByText("Private article library")).toBeVisible();
-    expect(screen.queryByRole("button", { name: intake })).toBeNull();
-  });
-
-  it("keeps the panel closed when assessment status cannot be checked", () => {
-    profile.roles = ["patient"];
-    profile.signed_in_with_patient_link = true;
-    assessment.data = null;
-    assessment.error = true;
+    assessment.data = data;
+    assessment.error = error;
     assessment.refetch.mockClear();
     render(panel());
-    expect(screen.queryByText("Private article library")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "adminReservations.refresh" }));
-    expect(assessment.refetch).toHaveBeenCalledOnce();
+    expect(screen.getByText("Private article library")).toBeVisible();
+    expect(assessment.refetch).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: intake })).toBeNull();
   });
 
   it("opens a shared panel article for an ordinary patient sign-in", () => {
@@ -145,5 +130,33 @@ describe("patient panel assessment gate", () => {
     assessment.error = false;
     render(panel());
     expect(screen.getByText("Private article library")).toBeVisible();
+  });
+});
+
+describe("questionnaire preview route exception", () => {
+  it.each([
+    ["admin", "12345678-1234-4123-8123-123456789abc", true],
+    ["root-admin", "12345678-1234-4123-8123-123456789abc", true],
+    ["admin", "invalid", false],
+    ["doctor", "12345678-1234-4123-8123-123456789abc", false],
+  ] as const)("checks %s, nonce and role", (role, nonce, allowed) => {
+    profile.roles = [role];
+    render(
+      <MemoryRouter initialEntries={["/my/questionnaire?preview=" + nonce]}>
+        <Routes>
+          <Route
+            path="/my/questionnaire"
+            element={
+              <AuthProtected allowedRoles={["patient"]}>
+                <p>preview route</p>
+              </AuthProtected>
+            }
+          />
+          <Route path="/" element={<p>dashboard</p>} />
+          <Route path="*" element={<p>other</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(!!screen.queryByText("preview route")).toBe(allowed);
   });
 });

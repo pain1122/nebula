@@ -17,6 +17,7 @@ import {
 
 import { useProfile } from "../../Components/Hooks/UserHooks";
 import logoLight from "../../assets/images/logo-light.png";
+import { SiteLogo, SiteSlogan, useSiteBrand } from "../../modules/checkupino/settings/SiteAppearance";
 import { adminAuthAuthority } from "../../modules/checkupino/auth/authority";
 import { registerWithSession } from "../../modules/checkupino/auth/gateway";
 import { mapServerValidation } from "../../modules/checkupino/forms";
@@ -49,6 +50,7 @@ type FieldName = (typeof fieldNames)[number];
 
 export default function Register() {
   const { t } = useTranslation();
+  const { brand, text } = useSiteBrand();
   const { loading, userProfile } = useProfile();
   const [submitting, setSubmitting] = useState(false);
   const [created, setCreated] = useState(false);
@@ -57,11 +59,11 @@ export default function Register() {
 
   useEffect(() => {
     const previousTitle = document.title;
-    document.title = t("product.register.pageTitle");
+    document.title = text(t("product.register.pageTitle"));
     return () => {
       document.title = previousTitle;
     };
-  }, [t]);
+  }, [t, brand]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -106,9 +108,9 @@ export default function Register() {
         <Container>
           <div className="text-center mt-sm-5 mb-4 text-white-50">
             <Link to="/" className="d-inline-block auth-logo">
-              <img src={logoLight} alt={t("product.brand")} height="20" />
+              <SiteLogo fallback={logoLight} height={54} dark />
             </Link>
-            <p className="mt-3 fs-15 fw-medium">{t("product.auth.logoTagline")}</p>
+            <p className="mt-3 fs-15 fw-medium"><SiteSlogan /></p>
           </div>
           <Row className="justify-content-center">
             <Col md={8} lg={6} xl={5}>
@@ -116,7 +118,7 @@ export default function Register() {
                 <CardBody className="p-4">
                   <div className="text-center mt-2">
                     <h1 className="h5 text-primary">{t("product.register.title")}</h1>
-                    <p className="text-muted">{t("product.register.intro")}</p>
+                    <p className="text-muted">{text(t("product.register.intro"))}</p>
                   </div>
                   <div className="p-2 mt-4">
                     {failed && <Alert color="danger">{t("product.register.failed")}</Alert>}

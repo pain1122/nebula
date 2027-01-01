@@ -91,7 +91,7 @@ export default function PatientBooking() {
   const matches = (text: string) =>
     text.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase());
   const time = (value: string) =>
-    new Intl.DateTimeFormat(locale === "fa" ? "fa-IR" : "en-US", {
+    new Intl.DateTimeFormat(locale === "fa" ? "fa-IR" : locale === "ar" ? "ar-EG" : "en-US", {
       timeZone: workplace?.timezone ?? "Asia/Tehran",
       hour: "2-digit",
       minute: "2-digit",

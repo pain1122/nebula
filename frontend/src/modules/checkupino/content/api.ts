@@ -1,9 +1,11 @@
+import { pdfUploadSchema } from "./pdfUploads";
 import { z } from "../forms";
 import { checkupinoTransport } from "../api/transport";
 import { TransportError } from "../api/wire";
 import { seoSchema } from "./seo";
 import { presentationSchema } from "./publication";
 import { articleBodySchema, articleWriteLimitsSchema } from "./bodyPolicy";
+import { articleLanguages, type ArticleLanguage } from "./audience";
 
 export const contentId = z
   .string()
@@ -37,6 +39,9 @@ export const termSchema = z.object({
   slug: z.string().max(160),
   version: versionNumber,
   labels: localized,
+  display_labels: z
+    .object({ en: text.optional(), fa: text.optional(), ar: text.optional() })
+    .optional(),
   descriptions: localized,
   description_format: z.literal("html").optional(),
   seo: z.object({ en: seoSchema.optional(), fa: seoSchema.optional() }).strict().optional(),
@@ -58,26 +63,38 @@ export const versionSchema = z
   .object({
     id: contentId,
     version: versionNumber,
-    schema_version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+    schema_version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
+    audience_language: z.enum(articleLanguages).optional(),
+    audience_languages: z.array(z.enum(articleLanguages)).max(1).optional(),
     presentation: presentationSchema.optional(),
-    translations: z.object({
-      en: z
-        .object({
-          title: text,
-          summary: text,
-          body_html: articleBodySchema.optional(),
-          seo: seoSchema.optional(),
-        })
-        .optional(),
-      fa: z
-        .object({
-          title: text,
-          summary: text,
-          body_html: articleBodySchema.optional(),
-          seo: seoSchema.optional(),
-        })
-        .optional(),
-    }),
+    translations: z
+      .object({
+        en: z
+          .object({
+            title: text,
+            summary: text,
+            body_html: articleBodySchema.optional(),
+            seo: seoSchema.optional(),
+          })
+          .optional(),
+        fa: z
+          .object({
+            title: text,
+            summary: text,
+            body_html: articleBodySchema.optional(),
+            seo: seoSchema.optional(),
+          })
+          .optional(),
+        ar: z
+          .object({
+            title: text,
+            summary: text,
+            body_html: articleBodySchema.optional(),
+            seo: seoSchema.optional(),
+          })
+          .optional(),
+      })
+      .strict(),
     health_catalog_version: z.literal("health-2026-10-22.1"),
     health_references: z.array(healthReference).max(30).optional(),
     source_links: z
@@ -86,11 +103,38 @@ export const versionSchema = z
       .optional(),
     taxonomy: z.array(termSchema).max(30),
     content_hash: hash,
-    publishable_languages: z.array(z.enum(["en", "fa"])).max(2),
+    publishable_languages: z.array(z.enum(articleLanguages)).max(3),
     actor,
     recorded_at: timestamp,
   })
-  .refine((v) => (v.schema_version === 3) === (v.presentation !== undefined));
+  .refine((v) => {
+    const hasArabicMedia =
+      v.presentation?.thumbnail?.alt.ar !== undefined ||
+      v.presentation?.inline.some((reference) => reference.language === "ar");
+    if (new Set(v.publishable_languages).size !== v.publishable_languages.length) return false;
+    if (v.schema_version === 5)
+      return (
+        v.audience_language === undefined &&
+        v.audience_languages === undefined &&
+        (!v.presentation?.thumbnail || v.presentation.thumbnail.alt.ar !== undefined) &&
+        v.publishable_languages.every((language) => !!v.translations[language])
+      );
+    if (v.schema_version !== 4)
+      return (
+        (v.schema_version === 3) === (v.presentation !== undefined) &&
+        v.audience_language === undefined &&
+        v.audience_languages === undefined &&
+        v.translations.ar === undefined &&
+        !v.publishable_languages.includes("ar") &&
+        !hasArabicMedia
+      );
+    if (!v.audience_language || !v.audience_languages) return false;
+    if (v.presentation?.thumbnail && v.presentation.thumbnail.alt.ar === undefined) return false;
+    const eligible = v.publishable_languages.includes(v.audience_language);
+    return eligible
+      ? v.audience_languages[0] === v.audience_language
+      : v.audience_languages.length === 0;
+  });
 export const articleSchema = z.object({
   id: contentId,
   sapiba_imported: z.literal(true).optional(),
@@ -173,9 +217,56 @@ export const eventSchema = z.object({
   recorded_at: timestamp,
   kind: z.literal("editorial"),
 });
+const importHoldCode = z.enum([
+  "unconverted_source_shortcodes",
+  "inline_media_not_admitted",
+  "unsupported_source_elements",
+  "elementor_layout_review",
+  "elementor_external_query_review",
+  "elementor_media_not_admitted",
+  "elementor_controls_review",
+  "legacy_enclosure_review",
+  "unresolved_document_fragments",
+  "unresolved_anchor_destinations",
+  "builder_layout_review",
+  "elementor_unmapped_widget_review",
+  "inline_media_review",
+  "shortcode_review",
+  "builder_additional_text_review",
+  "multiple_builder_snapshots",
+  "short_booklet_review",
+  "script_markup_review",
+  "short_visible_body",
+  "table_review",
+]);
 export const draftContextSchema = z.object({
+  import_publication_hold: z
+    .object({
+      codes: z
+        .array(importHoldCode)
+        .max(20)
+        .refine((codes) => new Set(codes).size === codes.length),
+      digest: hash,
+      reconcilable: z.boolean(),
+    })
+    .refine((hold) => !hold.reconcilable || hold.codes.length > 0)
+    .optional(),
+  pdf_upload_max_bytes: z
+    .number()
+    .int()
+    .min(0)
+    .max(50 * 1024 * 1024)
+    .nullable()
+    .optional(),
+  pdf_attachments: z.array(pdfUploadSchema).max(3).optional(),
+  pdf_preview_enabled: z.boolean().optional(),
   id: contentId.nullable(),
   current: articleSchema.nullable(),
+  patient_article_ref: z
+    .string()
+    .regex(/^(?:h[0-7][0-9a-hjkmnp-tv-z]{25}_)?[0-7][0-9a-hjkmnp-tv-z]{25}$/)
+    .nullable()
+    .optional(),
   revision: hash,
   catalog_revision: count,
   can_create: z.boolean(),
@@ -183,6 +274,8 @@ export const draftContextSchema = z.object({
   can_edit_slug: z.boolean(),
   presentation_enabled: z.boolean().optional(),
   composer_enabled: z.boolean().optional(),
+  audience_enabled: z.boolean().optional(),
+  translation_presence_enabled: z.boolean().optional(),
   media_enabled: z.boolean().optional(),
   scheduling_available: z.boolean().optional(),
   limits: articleWriteLimitsSchema.optional(),
@@ -214,6 +307,8 @@ export const actionContextSchema = z.object({
       "already_published",
       "import_publication_hold",
       "incomplete_translation",
+      "audience_selection_required",
+      "audience_delivery_pending",
       "inactive_taxonomy_reference",
       "media_unavailable",
       "media_not_released",
@@ -236,7 +331,7 @@ export type ContentQuery = Record<string, string | number | undefined>;
 const fullVersion = (v: ArticleVersion) => {
   if (v.health_references === undefined || v.source_links === undefined)
     throw new Error("Incomplete content rejected.");
-  for (const lang of ["en", "fa"] as const) {
+  for (const lang of articleLanguages) {
     const translation = v.translations[lang];
     if (
       translation &&
@@ -266,6 +361,8 @@ export const validateArticle = (input: unknown, id?: string, full = false): Arti
   if (
     (id && a.id !== contentId.parse(id)) ||
     (a.published && a.published.version > a.working.version) ||
+    (a.published?.schema_version === 4 && a.published.publishable_languages.length === 0) ||
+    (a.review && a.working.schema_version === 4 && a.working.publishable_languages.length === 0) ||
     a.has_unpublished_changes !== (!!a.published && a.published.version !== a.working.version) ||
     (a.archived_at !== null) !== (a.status === "archived") ||
     (a.review &&
@@ -345,7 +442,9 @@ export const parseDraftContext = (wire: unknown, id: string | null): DraftContex
   if (
     value.id !== (id ? contentId.parse(id) : null) ||
     value.current?.id !== (value.id ?? undefined) ||
-    value.can_create !== (id === null)
+    value.can_create !== (id === null) ||
+    (value.import_publication_hold !== undefined && !id) ||
+    (value.patient_article_ref != null && (!id || !value.patient_article_ref.endsWith(id)))
   )
     throw new Error("Draft context identity rejected.");
   if (value.current) value.current = validateArticle(value.current, id ?? undefined, true);
@@ -409,8 +508,10 @@ export const contentWrite = async (
   if (!allowed?.test(path)) throw new Error("Content write scope rejected.");
   return checkupinoTransport.request<unknown>({ method, path, body, signal });
 };
-export const localizedText = (value: { en?: string; fa?: string }, lang: "en" | "fa") =>
-  value[lang] || value[lang === "en" ? "fa" : "en"] || "—";
+export const localizedText = (
+  value: Partial<Record<ArticleLanguage, string>>,
+  lang: ArticleLanguage,
+) => value[lang] || value[lang === "en" ? "fa" : "en"] || value.fa || value.ar || "—";
 export const contentDate = (value: string | null) =>
   value
     ? /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(value)

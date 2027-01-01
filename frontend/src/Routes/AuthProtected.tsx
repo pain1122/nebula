@@ -5,11 +5,15 @@ import { useProfile } from "../Components/Hooks/UserHooks";
 import { panelLandingFor } from "../modules/checkupino/auth/panel";
 import { adminCapabilitiesFor } from "../modules/checkupino/auth/capabilities";
 import type { RoleName } from "../types/auth";
-import PatientAssessmentGate from "./PatientAssessmentGate";
+import { useSiteAppearance } from "../modules/checkupino/settings/SiteAppearance";
+import { isPreviewNonce } from "../modules/checkupino/preview/previewTab";
+import { canManageSmsTemplates } from "../modules/checkupino/settings/smsTemplates";
 
 type AuthProtectedProps = {
   children: React.ReactNode;
   allowedRoles?: readonly RoleName[];
+  centralSiteOnly?: boolean;
+  smsTemplateOwnerOnly?: boolean;
 };
 
 const hasAnyRole = (
@@ -19,9 +23,15 @@ const hasAnyRole = (
   return userRoles.some((role) => allowedRoles.includes(role));
 };
 
-const AuthProtected = ({ children, allowedRoles }: AuthProtectedProps) => {
+const AuthProtected = ({
+  children,
+  allowedRoles,
+  centralSiteOnly,
+  smsTemplateOwnerOnly,
+}: AuthProtectedProps) => {
   const location = useLocation();
   const { userProfile, loading } = useProfile();
+  const { hospitalSite } = useSiteAppearance();
 
   if (loading) {
     return null;
@@ -31,19 +41,23 @@ const AuthProtected = ({ children, allowedRoles }: AuthProtectedProps) => {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  if (allowedRoles?.length && !hasAnyRole(userProfile.roles, allowedRoles)) {
+  const staffQuestionnairePreview =
+    location.pathname === "/my/questionnaire" &&
+    allowedRoles?.length === 1 &&
+    allowedRoles[0] === "patient" &&
+    adminCapabilitiesFor(userProfile).accessAdminPanel &&
+    isPreviewNonce(new URLSearchParams(location.search).get("preview"));
+  if (
+    (centralSiteOnly && hospitalSite) ||
+    (smsTemplateOwnerOnly && !canManageSmsTemplates(userProfile.roles, hospitalSite)) ||
+    (allowedRoles?.length &&
+      !hasAnyRole(userProfile.roles, allowedRoles) &&
+      !staffQuestionnairePreview)
+  ) {
     const landing = adminCapabilitiesFor(userProfile).accessAdminPanel
       ? "/"
       : panelLandingFor(userProfile);
     return <Navigate to={landing} replace />;
-  }
-
-  if (
-    userProfile.signed_in_with_patient_link === true &&
-    userProfile.roles.length === 1 &&
-    userProfile.roles[0] === "patient"
-  ) {
-    return <PatientAssessmentGate key={userProfile.id}>{children}</PatientAssessmentGate>;
   }
 
   return <>{children}</>;

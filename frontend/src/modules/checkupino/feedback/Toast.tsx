@@ -17,6 +17,12 @@ export interface FeedbackToastInput {
 const defaultToastCopy: Readonly<
   Record<ProductLocale, Readonly<Record<ToastTone, { message: string; title: string }>>>
 > = {
+  ar: {
+    danger: { message: "تعذر إتمام العملية.", title: "فشلت العملية" },
+    info: { message: "تتوفر معلومات جديدة.", title: "إشعار" },
+    success: { message: "تمت العملية بنجاح.", title: "اكتملت العملية" },
+    warning: { message: "راجع هذا الإشعار قبل المتابعة.", title: "تنبيه" },
+  },
   en: {
     danger: { message: "The operation could not be completed.", title: "Operation failed" },
     info: { message: "New information is available.", title: "Notice" },
@@ -32,7 +38,7 @@ const defaultToastCopy: Readonly<
 };
 
 const positionForLocale = (locale: ProductLocale): ToastPosition =>
-  locale === "fa" ? "top-left" : "top-right";
+  locale !== "en" ? "top-left" : "top-right";
 
 const toastType: Readonly<Record<ToastTone, "error" | "info" | "success" | "warning">> = {
   danger: "error",
@@ -60,7 +66,7 @@ export const notifyFeedbackToast = ({
   return toast(<ToastContent message={message ?? copy.message} title={title ?? copy.title} />, {
     position: positionForLocale(locale),
     role: tone === "danger" ? "alert" : "status",
-    rtl: locale === "fa",
+    rtl: locale !== "en",
     toastId,
     type: toastType[tone],
   });
@@ -73,7 +79,7 @@ export const notifyErrorToast = (error: unknown, locale: ProductLocale = "fa"): 
   const supportReference = model.correlationId
     ? locale === "fa"
       ? `شناسه پیگیری: ${model.correlationId}`
-      : `Tracking ID: ${model.correlationId}`
+      : locale === "ar" ? `معرّف التتبع ${model.correlationId}` : `Tracking ID: ${model.correlationId}`
     : null;
 
   return notifyFeedbackToast({
@@ -99,7 +105,7 @@ export const FeedbackToastViewport = ({ locale = "fa" }: FeedbackToastViewportPr
     pauseOnFocusLoss
     pauseOnHover
     position={positionForLocale(locale)}
-    rtl={locale === "fa"}
+    rtl={locale !== "en"}
     theme="colored"
   />
 );

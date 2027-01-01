@@ -13,6 +13,40 @@ import { adminProductRegistry } from "../panel/registry";
 const guest = { authenticated: false, roles: [] } as const;
 const admin = { authenticated: true, roles: ["admin"] } as const;
 const rootAdmin = { authenticated: true, roles: ["root-admin"] } as const;
+
+it("offers hospital admins appearance settings without platform controls", () => {
+  const nav = createProductAdminMenuItems(admin, true).flatMap((item) => [
+    item,
+    ...(item.subItems ?? []),
+  ]);
+  expect(nav.find((item) => item.id === "hospital-site-appearance")?.link).toBe(
+    "/settings/site-appearance",
+  );
+  expect(nav.some((item) => item.id === "admin-general-settings")).toBe(false);
+  expect(nav.some((item) => item.id === "hospitals" || item.link === "/hospitals")).toBe(false);
+  expect(nav.some((item) => item.id === "patients")).toBe(true);
+  const leaves = (actor: typeof rootAdmin | typeof admin, hospital = false) =>
+    createProductAdminMenuItems(actor, hospital).flatMap((item) => [
+      item,
+      ...(item.subItems ?? []),
+    ]);
+  expect(leaves(admin).some((item) => item.id === "hospital-site-appearance")).toBe(false);
+  expect(leaves(rootAdmin).find((item) => item.id === "hospital-site-appearance")?.link).toBe(
+    "/settings/site-appearance",
+  );
+  expect(leaves(rootAdmin, true).some((item) => item.id === "hospital-site-appearance")).toBe(
+    false,
+  );
+  expect(leaves(rootAdmin, true).some((item) => item.link === "/hospitals")).toBe(false);
+  expect(leaves(admin, true).some((item) => item.link === "/settings/sms-templates")).toBe(true);
+  expect(leaves(rootAdmin).some((item) => item.link === "/settings/sms-templates")).toBe(true);
+  expect(leaves(admin).some((item) => item.link === "/settings/sms-templates")).toBe(false);
+  expect(leaves(rootAdmin, true).some((item) => item.link === "/settings/sms-templates")).toBe(
+    false,
+  );
+  expect(leaves(admin).some((item) => item.link === "/hospitals")).toBe(true);
+  expect(leaves(rootAdmin).some((item) => item.link === "/hospitals")).toBe(true);
+});
 const educationKeys = [
   "pedu",
   "followup",
@@ -21,6 +55,7 @@ const educationKeys = [
   "selfcare",
   "human-body",
   "health-calendar",
+  "additional-topics",
 ];
 
 describe("Checkupino product registry", () => {
@@ -57,7 +92,7 @@ describe("Checkupino product registry", () => {
     expect(productMenuLinkActive("/questionnaires", create, "")).toBe(false);
   });
 
-  it("groups exactly seven Educational Content links for patients", () => {
+  it("groups the main Education sections and Additional topics for patients", () => {
     const patient = { authenticated: true, roles: ["patient"] };
     const group = createProductAdminMenuItems(patient).find(
       (item) => item.id === "product-education",
@@ -66,7 +101,7 @@ describe("Checkupino product registry", () => {
     expect(group?.subItems?.map((item) => item.link)).toEqual(
       educationKeys.map((key) => `/my/education/${key}`),
     );
-    for (const actor of [guest, admin, rootAdmin, { authenticated: true, roles: ["doctor"] }]) {
+    for (const actor of [guest, { authenticated: true, roles: ["doctor"] }]) {
       expect(
         visibleManifestRoutes(adminProductRegistry, actor).some((route) =>
           route.path.startsWith("my/education/"),
@@ -88,15 +123,20 @@ describe("Checkupino product registry", () => {
     ).toBe(false);
   });
 
-  it("keeps the patient article library and details out of staff and guest routes", () => {
+  it("permits patient and staff published article routes but not guests or doctors", () => {
     const patient = { authenticated: true, roles: ["patient"] };
     const paths = visibleManifestRoutes(adminProductRegistry, patient).map((route) => route.path);
     expect(paths).toContain("my/articles");
     expect(paths).toContain("my/articles/:articleId");
-    for (const actor of [guest, admin, rootAdmin, { authenticated: true, roles: ["doctor"] }]) {
+    for (const actor of [guest, { authenticated: true, roles: ["doctor"] }]) {
       expect(
         visibleManifestRoutes(adminProductRegistry, actor).map((route) => route.path),
       ).not.toContain("my/articles");
+    }
+    for (const actor of [admin, rootAdmin]) {
+      expect(visibleManifestRoutes(adminProductRegistry, actor).map((route) => route.path)).toEqual(
+        expect.arrayContaining(["my/articles", "my/articles/:articleId"]),
+      );
     }
     expect(JSON.stringify(createProductAdminMenuItems(patient))).toContain("patient-articles");
   });
@@ -228,6 +268,18 @@ describe("Checkupino product registry", () => {
         moduleId: "checkupino",
         path: "settings/general",
         titleKey: "generalSettings.title",
+      },
+      {
+        id: "admin.site-appearance",
+        moduleId: "checkupino",
+        path: "settings/site-appearance",
+        titleKey: "siteAppearance.title",
+      },
+      {
+        id: "admin.sms-templates",
+        moduleId: "checkupino",
+        path: "settings/sms-templates",
+        titleKey: "smsTemplates.title",
       },
       { id: "patient.booking", moduleId: "checkupino", path: "book", titleKey: "booking.title" },
       {
@@ -434,6 +486,10 @@ describe("Checkupino product registry", () => {
       "admin.support-profile",
       "admin.reservations",
       "admin.reservation-detail",
+      "admin.site-appearance",
+      "admin.sms-templates",
+      "patient.articles",
+      "patient.article-detail",
     ]);
     expect(visibleManifestNavigation(adminProductRegistry, admin).map((item) => item.id)).toEqual([
       "admin-home",
@@ -451,6 +507,7 @@ describe("Checkupino product registry", () => {
       "schedules",
       "payments",
       "articles",
+      "patient-articles",
       "article-create",
       "article-taxonomies",
     ]);
@@ -473,6 +530,7 @@ describe("Checkupino product registry", () => {
       "schedules",
       "payments",
       "articles",
+      "patient-articles",
       "article-create",
       "article-taxonomies",
       "recommendation-rules",
@@ -509,6 +567,7 @@ describe("Checkupino product registry", () => {
       "/articles",
       "/articles/new",
       "/article-taxonomies",
+      "/my/articles",
     ]);
     expect(leaves(rootAdmin).map((item) => item.link)).toContain("/users");
     expect(leaves(rootAdmin).map((item) => item.link)).toContain("/settings/general");
@@ -628,6 +687,7 @@ describe("Checkupino product registry", () => {
       expect.objectContaining({ id: "schedules" }),
       expect.objectContaining({ id: "payments" }),
       expect.objectContaining({ id: "articles" }),
+      expect.objectContaining({ id: "patient-articles" }),
       expect.objectContaining({ id: "article-create" }),
       expect.objectContaining({ id: "article-taxonomies" }),
     ]);
@@ -649,6 +709,7 @@ describe("Checkupino product registry", () => {
       expect.objectContaining({ id: "schedules" }),
       expect.objectContaining({ id: "payments" }),
       expect.objectContaining({ id: "articles" }),
+      expect.objectContaining({ id: "patient-articles" }),
       expect.objectContaining({ id: "article-create" }),
       expect.objectContaining({ id: "article-taxonomies" }),
       expect.objectContaining({ id: "recommendation-rules" }),

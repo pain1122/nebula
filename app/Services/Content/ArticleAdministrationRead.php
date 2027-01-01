@@ -70,13 +70,17 @@ final class ArticleAdministrationRead
         return Validator::make($request->query(), $rules)->validate();
     }
 
-    private function search(Builder $query, string $term, array $columns): void
+    private function search(Builder $query, string $term, array $columns, ?string $labelVersionColumn = null): void
     {
         $pattern = '%'.strtr(trim($term), ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
-        $query->where(function (Builder $nested) use ($pattern, $columns) {
+        $query->where(function (Builder $nested) use ($pattern, $columns, $labelVersionColumn) {
             foreach ($columns as $column) {
                 $wrapped = $nested->getGrammar()->wrap($column);
                 $nested->orWhereRaw($wrapped." LIKE ? ESCAPE '!'", [$pattern]);
+            }
+            if ($labelVersionColumn !== null && app(ArticleDisplayLabels::class)->enabled()) {
+                $nested->orWhereExists(fn (Builder $labels) => $labels->selectRaw('1')->from('article_term_localized_labels as translated')
+                    ->whereColumn('translated.term_version_id', $labelVersionColumn)->whereRaw("translated.label LIKE ? ESCAPE '!'", [$pattern]));
             }
         });
     }
@@ -94,10 +98,14 @@ final class ArticleAdministrationRead
         $filters = $this->query($request, ['q' => 'sometimes|string|max:120|not_regex:/[\x00-\x1f\x7f]/',
             'status' => 'sometimes|in:all,draft,in_review,reviewed,published,published_with_draft,archived',
             'author_id' => 'sometimes|ulid', 'category_id' => 'sometimes|ulid', 'topic_id' => 'sometimes|ulid', 'tag_id' => 'sometimes|ulid',
-            'sort' => 'sometimes|in:id,slug,created_at,updated_at,title', 'direction' => 'sometimes|in:asc,desc', 'language' => 'sometimes|in:en,fa'], true);
+            'sort' => 'sometimes|in:id,slug,created_at,updated_at,title', 'direction' => 'sometimes|in:asc,desc', 'language' => 'sometimes|in:'.implode(',', config('article_content.audience_enabled') === true ? ArticleAudience::LANGUAGES : ArticleAudience::LEGACY_LANGUAGES)], true);
         $query = DB::table('articles as a')->leftJoin('article_versions as v', fn ($join) => $join->on('v.article_id', '=', 'a.id')->on('v.version', '=', 'a.working_version'))->select('a.*');
         if (isset($filters['q'])) {
-            $this->search($query, $filters['q'], ['a.slug', 'v.translations->en->title', 'v.translations->fa->title']);
+            $columns = ['a.slug', 'v.translations->en->title', 'v.translations->fa->title'];
+            if (config('article_content.audience_enabled') === true) {
+                $columns[] = 'v.translations->ar->title';
+            }
+            $this->search($query, $filters['q'], $columns);
         }
         $status = $filters['status'] ?? 'all';
         if ($status === 'archived') {
@@ -165,11 +173,11 @@ final class ArticleAdministrationRead
             && (int) $row->working_version > 0 && (int) DB::table('article_versions')->where('article_id', $row->id)->max('version') === (int) $row->working_version);
         $working = $this->version($row, (int) $row->working_version);
         $published = $row->published_version === null ? null : $this->version($row, (int) $row->published_version);
-        $this->snapshots->require($published === null || ($published['version'] <= $working['version'] && $published['publishable_languages'] !== []));
+        $this->snapshots->require($published === null || ($published['version'] <= $working['version'] && app(ArticleAudienceIndex::class)->languages($published) !== []));
         $review = null;
         if ($row->reviewed_version !== null) {
             $this->snapshots->require((int) $row->reviewed_version === $working['version'] && $row->reviewed_hash === $working['content_hash']
-                && $row->reviewed_by_user_id !== null && $row->reviewed_at !== null && $working['publishable_languages'] !== []
+                && $row->reviewed_by_user_id !== null && $row->reviewed_at !== null && app(ArticleAudienceIndex::class)->languages($working) !== []
                 && in_array($row->working_state, ['reviewed', 'published'], true));
             $review = ['version' => (int) $row->reviewed_version, 'content_hash' => $row->reviewed_hash,
                 'actor' => $this->snapshots->actor((int) $row->reviewed_by_user_id), 'recorded_at' => $row->reviewed_at, 'kind' => 'editorial'];
@@ -308,7 +316,7 @@ final class ArticleAdministrationRead
             $query->where('t.is_active', $filters['active'] === '1');
         }
         if (isset($filters['q'])) {
-            $this->search($query, $filters['q'], ['t.slug', 'v.labels->en', 'v.labels->fa']);
+            $this->search($query, $filters['q'], ['t.slug', 'v.labels->en', 'v.labels->fa'], 'v.id');
         }
         $query->orderBy('t.'.($filters['sort'] ?? 'id'), $filters['direction'] ?? 'desc')->orderByDesc('t.id');
 

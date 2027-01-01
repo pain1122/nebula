@@ -6,6 +6,7 @@ import DropdownMenu from "../Components/Common/DirectionalDropdownMenu";
 import { useDispatch, useSelector } from "react-redux";
 
 import { shellAssets } from "./shellAssets";
+import { SiteLogo } from "../modules/checkupino/settings/SiteAppearance";
 import SearchOption from "../Components/Common/SearchOption";
 import LanguageDropdown from "../Components/Common/LanguageDropdown";
 import FullScreenDropdown from "../Components/Common/FullScreenDropdown";
@@ -66,18 +67,18 @@ const Header = ({ onChangeLayoutMode, layoutModeType, headerClass }: any) => {
             <div className="navbar-brand-box horizontal-logo">
               <Link to="/" className="logo logo-dark">
                 <span className="logo-sm">
-                  <img src={shellAssets.logoSm} alt="" height="22" />
+                  <SiteLogo fallback={shellAssets.logoSm} height={22} compact />
                 </span>
                 <span className="logo-lg">
-                  <img src={shellAssets.logoDark} alt="" height="17" />
+                  <SiteLogo fallback={shellAssets.logoDark} height={32} />
                 </span>
               </Link>
               <Link to="/" className="logo logo-light">
                 <span className="logo-sm">
-                  <img src={shellAssets.logoSm} alt="" height="22" />
+                  <SiteLogo fallback={shellAssets.logoSm} height={22} compact />
                 </span>
                 <span className="logo-lg">
-                  <img src={shellAssets.logoLight} alt="" height="17" />
+                  <SiteLogo fallback={shellAssets.logoLight} height={32} dark />
                 </span>
               </Link>
             </div>

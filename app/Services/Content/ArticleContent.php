@@ -18,27 +18,42 @@ final class ArticleContent
 
     public function prepare(array $input, ?int $schemaVersion = null, bool $stored = false, bool $reading = false): array
     {
-        $this->keys($input, ['translations', 'health_references', 'source_links', 'presentation']);
+        $this->keys($input, ['translations', 'health_references', 'source_links', 'presentation', 'audience_language']);
         $translations = array_key_exists('translations', $input) ? $input['translations'] : [];
         if (! is_array($translations)) {
             $this->fail();
         }
-        $this->keys($translations, ['en', 'fa']);
-        $schemaVersion ??= array_key_exists('presentation', $input) ? 3
-            : (collect($translations)->contains(fn ($value) => is_array($value) && array_key_exists('seo', $value)) ? 2 : 1);
-        if (! in_array($schemaVersion, [1, 2, 3], true) || (($schemaVersion === 3) !== array_key_exists('presentation', $input))) {
+        $hasAudience = array_key_exists('audience_language', $input);
+        $hasPresentation = array_key_exists('presentation', $input);
+        $schemaVersion ??= $hasAudience ? 4 : ($hasPresentation ? 3
+            : (collect($translations)->contains(fn ($value) => is_array($value) && array_key_exists('seo', $value)) ? 2 : 1));
+        if (! in_array($schemaVersion, [1, 2, 3, 4, 5], true) || (($schemaVersion === 4) !== $hasAudience)
+            || ($schemaVersion < 4 && (($schemaVersion === 3) !== $hasPresentation))) {
             $this->fail();
         }
+        $languages = $schemaVersion >= 4 ? ArticleAudience::LANGUAGES : ArticleAudience::LEGACY_LANGUAGES;
+        if ($hasAudience && ! in_array($input['audience_language'], $languages, true)) {
+            $this->fail();
+        }
+        $this->keys($translations, $languages);
         $presentation = null;
-        if ($schemaVersion === 3) {
+        if ($hasPresentation) {
             try {
-                $presentation = $this->presentation->prepare($input['presentation'], $stored);
+                $presentation = $this->presentation->prepare($input['presentation'], $stored, $languages);
             } catch (\InvalidArgumentException) {
                 $this->fail();
             }
         }
+        // In v4, every inline media entry must belong to an actual translation; historical v3 remains unchanged.
+        if ($schemaVersion >= 4 && $presentation !== null) {
+            foreach ($presentation['inline'] as $reference) {
+                if (! array_key_exists($reference['language'], $translations)) {
+                    $this->fail();
+                }
+            }
+        }
         $clean = [];
-        foreach (['en', 'fa'] as $language) {
+        foreach ($languages as $language) {
             if (! array_key_exists($language, $translations)) {
                 continue;
             }
@@ -104,8 +119,11 @@ final class ArticleContent
 
         $prepared = ['schema_version' => $schemaVersion, 'translations' => $clean, 'health_catalog_version' => HealthCatalog::VERSION,
             'health_references' => array_values($resolved), 'source_links' => $links];
-        if ($schemaVersion === 3) {
+        if ($hasPresentation) {
             $prepared['presentation'] = $presentation;
+        }
+        if ($hasAudience) {
+            $prepared['audience_language'] = $input['audience_language'];
         }
 
         return $prepared;

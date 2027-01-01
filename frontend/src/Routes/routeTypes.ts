@@ -7,6 +7,8 @@ export type AppRoute = {
   component: ReactNode;
   exact?: boolean;
   allowedRoles?: readonly RoleName[];
+  centralSiteOnly?: boolean;
+  smsTemplateOwnerOnly?: boolean;
 };
 
 export type LazyPageLoader = RouteLoader;

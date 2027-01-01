@@ -98,7 +98,7 @@ const RevenueCharts = ({ dataColors, series, categories, countsOnly = false }: a
       y: countsOnly
         ? {
             formatter: (value: number) =>
-              new Intl.NumberFormat(i18n.resolvedLanguage === "fa" ? "fa-IR" : "en-US").format(
+              new Intl.NumberFormat(i18n.resolvedLanguage).format(
                 value,
               ),
           }

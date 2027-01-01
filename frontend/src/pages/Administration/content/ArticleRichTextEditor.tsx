@@ -1,5 +1,7 @@
+import { normalizeProductLocale } from "../../../modules/checkupino/preferences/localization";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { ArticleLanguage } from "../../../modules/checkupino/content/audience";
 import type {
   ClassicEditor,
   ClipboardPipeline,
@@ -24,14 +26,14 @@ export default function ArticleRichTextEditor({
   readonly label: string;
   readonly value: string;
   readonly disabled: boolean;
-  readonly contentLocale: "en" | "fa";
+  readonly contentLocale: ArticleLanguage;
   readonly images: readonly string[];
   readonly onChange: (value: string) => void;
   readonly onValidityChange: (value: boolean | null) => void;
   readonly onBrowse: (insert: ArticleImageInserter) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const locale = i18n.resolvedLanguage === "fa" ? "fa" : "en";
+  const locale = normalizeProductLocale(i18n.resolvedLanguage);
   const [initialData] = useState(() => articleRichHtml(value, images, true));
   const [ready, setReady] = useState(false),
     [failed, setFailed] = useState(false),

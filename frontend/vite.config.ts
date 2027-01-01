@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import directionMirror from "./scripts/direction-mirror.mjs";
+import pdfjsAssets from "./scripts/pdfjs-assets.mjs";
 
 const redirectBarePanelBase = (
   request: IncomingMessage,
@@ -36,7 +37,7 @@ const canonicalPanelBase = (): Plugin => ({
 
 export default defineConfig({
   base: "/panel/",
-  plugins: [canonicalPanelBase(), react()],
+  plugins: [canonicalPanelBase(), react(), pdfjsAssets()],
   css: {
     postcss: { plugins: [directionMirror()] },
   },

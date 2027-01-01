@@ -1,5 +1,6 @@
 import React, { useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { useSiteBrand } from "../../modules/checkupino/settings/SiteAppearance";
 import { useProfile } from "../../Components/Hooks/UserHooks";
 import { Container, Row, Col, Card, CardBody, Label, Input, FormFeedback, Form } from "reactstrap";
 
@@ -11,6 +12,7 @@ import avatar from "../../assets/images/users/avatar-1.jpg";
 
 const UserProfile = () => {
   const { t } = useTranslation();
+  const { brand, text } = useSiteBrand();
   const { userProfile, loading } = useProfile();
 
   const userName = userProfile?.name || t("product.role.admin");
@@ -35,11 +37,11 @@ const UserProfile = () => {
 
   useEffect(() => {
     const previousTitle = document.title;
-    document.title = t("product.profile.pageTitle");
+    document.title = text(t("product.profile.pageTitle"));
     return () => {
       document.title = previousTitle;
     };
-  }, [t]);
+  }, [t, brand]);
 
   if (loading) {
     return null;

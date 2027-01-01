@@ -39,6 +39,7 @@ final class ArticleDraftWriteController extends ApiController
             $result = $operation === 'context' ? $writer->context($request, $id) : $writer->save($request, $id);
             if ($operation === 'context' && $result['current'] !== null) {
                 $result['current'] = app(SapibaArticlePresentation::class)->withSourcePresentation($result['current']);
+                $result['patient_article_ref'] = app(\App\Services\Content\ArticleSourceIdentity::class)->encode('local', strtolower($id));
             }
 
             $created = $operation === 'save' && $id === null && ($result['import']['replayed'] ?? false) !== true;

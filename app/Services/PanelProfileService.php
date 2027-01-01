@@ -42,7 +42,8 @@ class PanelProfileService
             $subject->first_name, $subject->last_name,
             $subject->roles->pluck('name')->sort()->values()->all(),
             $subject->account_state?->value,
-            AuditEvent::query()->where('subject_type', User::class)->where('subject_id', $subject->id)->max('id'),
+            AuditEvent::query()->where('subject_type', User::class)->where('subject_id', $subject->id)
+                ->where('action', '!=', 'admin.patient.article_assignment.updated')->max('id'),
         ], JSON_THROW_ON_ERROR), (string) config('app.key'));
     }
 

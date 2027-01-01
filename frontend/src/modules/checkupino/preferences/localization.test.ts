@@ -16,6 +16,7 @@ import {
 describe("Checkupino localization preferences", () => {
   it("makes language the only direction authority", () => {
     expect(directionForProductLocale("fa")).toBe("rtl");
+    expect(directionForProductLocale("ar")).toBe("rtl");
     expect(directionForProductLocale("en")).toBe("ltr");
 
     applyProductLocale(document.documentElement, "fa");
@@ -41,7 +42,7 @@ describe("Checkupino localization preferences", () => {
 
   it("ignores unsupported stored/configured locales and falls back to Persian", () => {
     const storage = {
-      getItem: () => "ar",
+      getItem: () => "de",
     };
 
     expect(readProductLocale(storage, "de")).toBe("fa");
@@ -53,6 +54,7 @@ describe("Checkupino localization preferences", () => {
 
   it("localizes display numerals while leaving wire normalization explicit", () => {
     expect(formatProductNumber(123456, "fa")).toContain("۱۲۳");
+    expect(formatProductNumber(123456, "ar")).toContain("١٢٣");
     expect(formatProductNumber(123456, "en")).toContain("123");
   });
 

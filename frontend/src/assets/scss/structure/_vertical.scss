@@ -95,6 +95,10 @@
                     color: var(--#{$prefix}vertical-menu-title-color);
                 }
 
+                &:dir(rtl):after {
+                    scale: -1 1;
+                }
+
                 &[aria-expanded=true] {
                     color: var(--#{$prefix}vertical-menu-item-active-color);
 
@@ -914,23 +918,6 @@
     .app-menu {
         margin-left: 0 !important;
         z-index: 1004;
-    }
-}
-
-// rtl
-[dir="rtl"] {
-    .navbar-menu {
-        .navbar-nav {
-            .nav-link[data-bs-toggle=collapse] {
-                &:after {
-                    transform: rotate(180deg);
-                }
-
-                &[aria-expanded=true]:after {
-                    transform: rotate(270deg);
-                }
-            }
-        }
     }
 }
 

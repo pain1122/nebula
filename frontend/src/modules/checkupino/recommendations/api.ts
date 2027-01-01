@@ -1,4 +1,6 @@
 import { z } from "../forms";
+import type { ArticleLanguage } from "../content/audience";
+import { articleAudienceViewEnabled } from "../patientArticles/audienceView";
 import { checkupinoApi } from "../query/api";
 import { clinicalRequest } from "../profiles/onboarding";
 import { recommendationAnswerFields } from "../profiles/health";
@@ -19,6 +21,7 @@ export type ConditionNode =
     };
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const id = z.string().regex(/^[0-7][0-9a-hjkmnp-tv-z]{25}$/);
+const contentId = z.string().regex(/^(?:h[0-7][0-9a-hjkmnp-tv-z]{25}_)?[0-7][0-9a-hjkmnp-tv-z]{25}$/);
 export const MAX_ASSESSMENT_SCORE = 120 * 40 * 1_000_000;
 const localized = z.object({ en: z.string().max(2000), fa: z.string().max(2000) }).strict();
 const leaf = z
@@ -216,8 +219,9 @@ export const ruleDetail = summary.extend({
       .array(
         z.object({
           kind: z.literal("article"),
-          id,
-          version_id: id,
+          id: contentId,
+          version_id: contentId,
+          source: z.enum(["local","central"]).optional(),
           version: z.number().int().positive(),
           content_hash: hash,
         }),
@@ -250,7 +254,7 @@ export const personalSuggestions = z
   .object({
     state: z.enum(["unavailable", "insufficient_information", "no_matches", "matched"]),
     answer_confirmation_required: z.literal(true).optional(),
-    categories: z.array(z.object({ id, label: z.string().min(1) })).optional(),
+    categories: z.array(z.object({ id: contentId, label: z.string().min(1) })).optional(),
     items: z
       .array(
         z
@@ -271,25 +275,41 @@ const endpoints = checkupinoApi
     endpoints: (builder) => ({
       personalSuggestions: builder.query<
         z.infer<typeof personalSuggestions>,
-        { language: "en" | "fa"; articleId?: string; categoryId?: string; includeCategories?: true }
+        {
+          language: ArticleLanguage;
+          label_language?: ArticleLanguage;
+          articleId?: string;
+          categoryId?: string;
+          includeCategories?: true;
+        }
       >({
         keepUnusedDataFor: 0,
         providesTags: ["PersonalSuggestions"],
-        query: ({ language, articleId, categoryId, includeCategories }) => ({
+        query: ({ language, label_language, articleId, categoryId, includeCategories }) => ({
           method: "GET",
           path: "/api/my/recommendations",
           query: {
             language,
+            ...(label_language ? { label_language } : {}),
             source_thumbnails: "1",
             ...(includeCategories ? { include_categories: "1" } : {}),
-            ...(articleId ? { article_id: id.parse(articleId) } : {}),
-            ...(categoryId ? { category_id: id.parse(categoryId) } : {}),
+            ...(articleId ? { article_id: contentId.parse(articleId) } : {}),
+            ...(categoryId ? { category_id: contentId.parse(categoryId) } : {}),
           },
         }),
-        transformResponse: (wire: unknown) =>
-          personalSuggestions.parse(
+        transformResponse: (wire: unknown, _meta, query) => {
+          const result = personalSuggestions.parse(
             z.object({ success: z.literal(true), data: z.unknown() }).parse(wire).data,
-          ),
+          );
+          if (
+            articleAudienceViewEnabled() &&
+            result.items.some(
+              ({ article }) => article.content_language !== query.language || article.fallback_used,
+            )
+          )
+            throw new Error("Recommendation audience mismatch.");
+          return result;
+        },
       }),
     }),
   });

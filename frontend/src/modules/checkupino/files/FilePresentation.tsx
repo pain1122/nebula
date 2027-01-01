@@ -31,6 +31,19 @@ interface FileCopy {
 }
 
 const fileCopy: Readonly<Record<ProductLocale, FileCopy>> = {
+  ar: {
+    available: "متاح",
+    choose: "اختيار ملف",
+    clientHint: "فحص المتصفح استرشادي فقط. يتخذ الخادم القرار النهائي بقبول الملف.",
+    empty: "لا تتوفر بيانات وصفية للملف.",
+    file: "ملف",
+    open: "فتح الملف",
+    selected: "الملف المحدد",
+    size: "الحجم",
+    sizeWarning: "يتجاوز حجم الملف المحدد الحد المقترح في المتصفح.",
+    unavailable: "غير متاح",
+    unknownDate: "وقت غير معروف",
+  },
   en: {
     available: "Available",
     choose: "Choose a file",
@@ -61,7 +74,7 @@ const fileCopy: Readonly<Record<ProductLocale, FileCopy>> = {
 
 const formatBytes = (bytes: number, locale: ProductLocale) => {
   const safeBytes = Number.isFinite(bytes) ? Math.max(0, bytes) : 0;
-  const units = locale === "fa" ? ["بایت", "کیلوبایت", "مگابایت"] : ["B", "KB", "MB"];
+  const units = locale === "fa" ? ["بایت", "کیلوبایت", "مگابایت"] : locale === "ar" ? ["بايت", "كيلوبايت", "ميغابايت"] : ["B", "KB", "MB"];
   let value = safeBytes;
   let unitIndex = 0;
   while (value >= 1024 && unitIndex < units.length - 1) {

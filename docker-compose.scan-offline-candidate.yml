@@ -1,0 +1,42 @@
+# Local, candidate-only proof. No worker, application, credential, updater or network.
+# Do not use as a production scanner or a replacement for an accepted state.
+name: checkupino_offline_scanner_candidate
+services:
+  scanner-candidate:
+    image: clamav/clamav:1.5.5-debian13-slim@sha256:0cf30f20df823d0f6511f3001aff3a4f45da9a3a1ff96c0f6dda8b671b413c10
+    platform: linux/amd64
+    pull_policy: never
+    entrypoint: [clamd, --foreground, --config-file=/etc/clamav/clamd.conf]
+    user: "1000:1000"
+    restart: "no"
+    read_only: true
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+      - /run/medical-scan:size=8m,uid=1000,gid=1000,mode=0755
+    volumes:
+      - type: bind
+        source: ${CHECKUPINO_SCANNER_CANDIDATE_DIRECTORY:?Select verified staged definitions}
+        target: /var/lib/clamav
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./docker/medical-scan/clamd.conf
+        target: /etc/clamav/clamd.conf
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: [CMD, clamdscan, --config-file=/etc/clamav/clamd.conf, --ping=1]
+      start_period: 10m
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    mem_limit: 4g
+    cpus: 1.0
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}

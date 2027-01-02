@@ -4,6 +4,10 @@ December 15, 2026 (Asia/Tehran).
 
 <a id="local-shipment-and-presentation"></a>
 
+## January 2 scanner maintenance checkpoint (source-only)
+
+- [x] Port NebulaNV signed six-file bundle and GitHub delivery to the approved Razavi baseline. 73/73 focused tests; actual stale candidate correctly denied by both the Laravel publication gate and the native scanner. Separate offline candidate Compose config qualified for syntax, not activation.
+- [ ] Authorized acquisition of current definitions; v2 owner trust and native current daemon proof; qualify the patched PHP/medical/editorial engine and historical receipt boundaries; activation/rollback and owner-specific rescan. Production and direct FreshClam retry remain disabled. [Scanner port evidence](docs/deployment/clamav-offline-maintenance-port-2027-01-02.md).
 ## Remaining work in priority order
 
 1. [ ] **Patient dashboard and reading.** Finish signed-in English and Farsi checks at desktop and mobile widths for saved category sliders, disabled arrows, general reading, article grids, and the saved, category and recommendations archives. Also check questionnaire name and phone prefill, clearing and account changes, plus the button-only customizer.

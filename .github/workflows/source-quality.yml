@@ -28,6 +28,8 @@ jobs:
           node --test "${tests[@]}"
           # Native fixed-host filesystem tests require isolated containers and the
           # exact qualified private panel fixture. Their release proof is separate.
+      - name: Run offline ClamAV maintenance contract tests
+        run: node --test scripts/media/clamav-maintenance/*.test.mjs
       - name: Establish PHP runtime
         uses: shivammathur/setup-php@2282b6a082fc605c8320908a4cca3a5d1ca6c6fe
         with:

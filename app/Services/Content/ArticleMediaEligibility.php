@@ -5,6 +5,7 @@ namespace App\Services\Content;
 use App\Services\UploadPolicySettings;
 use App\Support\FileUploadPolicy;
 use App\Support\MedicalContentPolicy;
+use App\Support\MedicalScannerPolicy;
 
 final class ArticleMediaEligibility
 {
@@ -21,7 +22,7 @@ final class ArticleMediaEligibility
         return ['revision' => hash('sha256', $captured['revision'].json_encode($limits, JSON_THROW_ON_ERROR)), 'limits' => $limits];
     }
 
-    public function blocker(object $row, ?array $policy = null): ?string
+    public function blocker(object $row, ?array $policy = null, bool $requireCurrentEngine = false): ?string
     {
         try {
             $policy ??= $this->policy();
@@ -35,7 +36,10 @@ final class ArticleMediaEligibility
             $evidence = json_decode($row->validation_evidence ?? '', true, 12, JSON_THROW_ON_ERROR);
             $updated = strtotime($evidence['scanner_database_updated_at'] ?? '');
             $validated = strtotime($row->validated_at ?? '');
-            if (($evidence['scanner_engine'] ?? null) !== 'clamav' || ($evidence['scanner_version'] ?? null) !== '1.5.4'
+            $engineAccepted = $requireCurrentEngine
+                ? MedicalScannerPolicy::currentEngine($evidence['scanner_version'] ?? null)
+                : MedicalScannerPolicy::historicalEngine($evidence['scanner_version'] ?? null);
+            if (($evidence['scanner_engine'] ?? null) !== 'clamav' || ! $engineAccepted
                 || ! preg_match('/\A[0-9]+\z/', $evidence['scanner_database_version'] ?? '')
                 || ($evidence['scan_checksum_sha256'] ?? null) !== $row->checksum_sha256
                 || ($evidence['content_policy_revision'] ?? null) !== MedicalContentPolicy::current()->revision

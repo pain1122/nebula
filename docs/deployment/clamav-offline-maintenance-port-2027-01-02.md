@@ -65,3 +65,52 @@ receipts remain independent.
    medical worker limits. Stage atomic activation, rollback and owner-specific
    PDF rescan/link validation before enabling production. No current runtime,
    data, release branch or live scanner was changed by this source port.
+
+## PHP version admission slice (planned impact)
+
+| Owner/consumer | Change |
+| --- | --- |
+| `App\Support\MedicalScannerPolicy` (new), `App\Services\ClamdScanner`, inherited `EditorialPdfScanner` | Centralize exact 1.5.5 current engine, strict native UTC version observation and unchanged 48h/-300s bounds. Preserve all stream limits, checksum/reload comparison, socket restrictions and redacted error. |
+| `CheckMedicalScanner` | Require patched verdict and report exact pin; old 1.5.4 cannot pass new probe. |
+| `ArticlePdfEligibility::released/freshForRelease` | Existing already-released 1.5.4 receipts stay readable under all existing proof checks; new admission/release requires 1.5.5 and current 48h gate. |
+| `ArticleMediaEligibility::blocker`, `ArticleMediaLibrary`, `ArticleMediaReferences`, existing `PatientArticleRead` callers | Preserve existing 1.5.4 historical read checks (including existing age limit), require 1.5.5 for new validation, selection and publication. Preserve existing ownership, policy, byte checks. |
+| `ClamdScannerTest`, `MedicalScannerCheckTest`, `ArticleMediaTest`, historical `PatientArticleReadTest` fixture | Update only new-engine fixtures, keep legacy historical reads tested; add downgrade and malformed timestamp rejections. |
+| Dedicated Compose candidate / existing `docker-compose.scan.yml`, historical scripts, all deployed pin/config | New offline candidate remains test-only. Historical 1.5.4 runtime and automatic updater remain untouched and disabled; production must switch version, scanner endpoint and accepted bundle together, not run these candidate PHP changes alone. |
+| Portable `verify-scanner-version-policy.php` and existing CI workflow | Dependency-free checks of exact PHP owner/eligibility code, and add scoped application tests to isolated CI. No hosted run implied. |
+
+### PHP slice verified locally (candidate only)
+
+- `MedicalScannerPolicy` owns exact current engine 1.5.5 and 48h/+300s limits;
+  strict native ctime observation rejects relative/overflowed dates, wrong
+  weekday, zero definition version and unsupported engine. `ClamdScanner`
+  continues comparing before/after VERSION and exact byte checksum; inherited
+  editorial scanner capacity/socket unchanged. The legacy engine cannot pass a
+  new probe, scan, PDF admission, or new editorial validation/reference/release.
+- `ArticlePdfEligibility::released` retains verified historical 1.5.4 receipts
+  (and admits 1.5.5) without changing prior immutable release conditions.
+  `freshForRelease` requires 1.5.5 and existing strict age bounds. New imported
+  PDF admission rejects the old engine before storage. Image historical reads
+  keep their existing age, policy and byte conditions; selection/publication and
+  new validation require the current engine. Preserve existing patient read
+  fixtures, source identities and historical audit evidence.
+- PHP syntax checks passed for all edited/new PHP files; 26 dependency-free
+  actual policy/eligibility checks passed in PHP 8.3.6 on Windows. Seven real
+  Unix-socket contract tests passed in existing WSL PHP 8.3.6 (synthetic peer,
+  actual PHP scanner, full stream identity, clean/infected/blocked verdicts,
+  previous-engine, stale/relative-date rejection before bytes, and changed
+  VERSION during scan denial). 73/73 maintenance tests still pass. The earlier
+  actual 1.5.5 daemon proof and native 48h stale refusal remain valid. No FreshClam
+  call, patient bytes, DB, credential, or live scanner used.
+- CI includes both portable proofs and focused `ClamdScannerTest`,
+  `MedicalScannerCheckTest`, `ArticleMediaTest`; tests have updated fresh
+  fixtures and explicit previous-engine rejection. Full Laravel Feature tests
+  are not claimed locally: office Windows PHP has no pcntl/Unix transport and
+  existing WSL lacks SQLite/GD/intl. Hosted CI remains pending. No dependency
+  installation or system configuration was changed.
+
+Production remains blocked on an authorized source for current definitions,
+independent signer/installation baseline, current 1.5.5 medical and dedicated
+editorial socket proofs, approved exact deployment pin, restart/reload and
+atomic rollback acceptance, and a controlled coordinated application+scanner
+release. The old automatic FreshClam compose remains untouched/disabled; these
+candidate PHP changes must not run against it in production. No PDF publishing.

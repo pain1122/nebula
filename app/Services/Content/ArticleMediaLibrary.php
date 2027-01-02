@@ -184,7 +184,7 @@ final class ArticleMediaLibrary
                 $candidate = (object) (array_merge((array) $row, ['status' => 'released', 'validation_evidence' => json_encode($evidence, JSON_THROW_ON_ERROR),
                     'validated_at' => now('UTC')->format('Y-m-d H:i:s'), 'released_at' => now('UTC')->format('Y-m-d H:i:s'),
                     'width' => $dimensions[0], 'height' => $dimensions[1], 'upload_policy_revision' => $policy['revision']]));
-                abort_unless($this->eligibility->blocker($candidate) === null, 409);
+                abort_unless($this->eligibility->blocker($candidate, requireCurrentEngine: true) === null, 409);
                 $values += array_intersect_key((array) $candidate, array_flip(['status', 'validation_evidence', 'validated_at', 'released_at', 'width', 'height', 'upload_policy_revision']));
                 $action = 'validated';
             }
@@ -245,7 +245,7 @@ final class ArticleMediaLibrary
 
     private function resource(object $row, User $actor): array
     {
-        $blocker = $this->eligibility->blocker($row);
+        $blocker = $this->eligibility->blocker($row, requireCurrentEngine: true);
 
         return ['asset' => $this->eligibility->snapshot($row), 'name' => $row->display_name, 'status' => $row->status,
             'selectable' => $blocker === null, 'blocker' => $blocker, 'revision' => $this->revision($row, $actor),

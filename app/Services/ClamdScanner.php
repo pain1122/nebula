@@ -5,8 +5,7 @@ namespace App\Services;
 use App\Enums\ReservationFileScanStatus;
 use App\Support\FileUploadPolicy;
 use App\Support\MedicalScanVerdict;
-use DateTimeImmutable;
-use DateTimeZone;
+use App\Support\MedicalScannerPolicy;
 use RuntimeException;
 use Throwable;
 
@@ -85,17 +84,12 @@ class ClamdScanner
         } finally {
             fclose($connection);
         }
-        if (! preg_match('/^ClamAV ([0-9]+\.[0-9]+\.[0-9]+)\/([0-9]+)\/([^\x00-\x1f]{1,100})$/D', $response, $matches)
-            || $matches[1] !== '1.5.4') {
-            throw new RuntimeException(self::ERROR);
-        }
-        $updated = new DateTimeImmutable($matches[3], new DateTimeZone('UTC'));
-        $age = time() - $updated->getTimestamp();
-        if ($age < -300 || $age > 172800) {
+        $observation = MedicalScannerPolicy::currentObservation($response, time());
+        if ($observation === null) {
             throw new RuntimeException(self::ERROR);
         }
 
-        return [$matches[1], $matches[2], $updated->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM)];
+        return $observation;
     }
 
     protected function maxBytes(): int

@@ -50,7 +50,7 @@ class ArticleMediaTest extends TestCase
         $this->mock(ClamdScanner::class)->shouldReceive('scan')->andReturnUsing(function ($stream) use ($status) {
             rewind($stream);
 
-            return new MedicalScanVerdict($status, hash('sha256', stream_get_contents($stream)), '1.5.4', '28199', date(DATE_ATOM));
+            return new MedicalScanVerdict($status, hash('sha256', stream_get_contents($stream)), '1.5.5', '28199', date(DATE_ATOM));
         });
         $this->mock(MedicalContentValidator::class)->shouldReceive('validate')->andReturn([
             'content_policy_revision' => MedicalContentPolicy::current()->revision, 'content_validator' => 'gd-2.3.3/medical-v1']);
@@ -67,6 +67,20 @@ class ArticleMediaTest extends TestCase
         $this->validators();
 
         return $this->act($this->upload())->assertOk()->assertJsonPath('data.selectable', true)->json('data');
+    }
+
+    public function test_historical_fresh_image_can_be_read_but_is_not_selectable_for_new_release(): void
+    {
+        $this->signIn();
+        $image = $this->released();
+        $id = $image['asset']['id'];
+        $row = DB::table('article_media_assets')->where('public_id', $id)->first();
+        $evidence = json_decode($row->validation_evidence, true, 12, JSON_THROW_ON_ERROR);
+        $evidence['scanner_version'] = '1.5.4';
+        DB::table('article_media_assets')->where('id', $row->id)->update(['validation_evidence' => json_encode($evidence, JSON_THROW_ON_ERROR)]);
+        $this->getJson(self::BASE.'/'.$id)->assertOk()->assertJsonPath('data.selectable', false)->assertJsonPath('data.blocker', 'validation_required');
+        $this->get(self::BASE.'/'.$id.'/content')->assertOk();
+        $this->postJson('/api/admin/articles', $this->draft($image))->assertUnprocessable();
     }
 
     private function draft(array $image, ?string $id = null): array
@@ -309,7 +323,7 @@ class ArticleMediaTest extends TestCase
             $actor->syncRoles('patient');
             rewind($stream);
 
-            return new MedicalScanVerdict(ReservationFileScanStatus::Clean, hash('sha256', stream_get_contents($stream)), '1.5.4', '28199', date(DATE_ATOM));
+            return new MedicalScanVerdict(ReservationFileScanStatus::Clean, hash('sha256', stream_get_contents($stream)), '1.5.5', '28199', date(DATE_ATOM));
         });
         $this->act($image)->assertForbidden();
         $this->assertDatabaseHas('article_media_assets', ['public_id' => $image['asset']['id'], 'status' => 'quarantined', 'revision' => 1]);

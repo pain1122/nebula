@@ -43,7 +43,7 @@ final class ArticleMediaReferences
     {
         abort_unless(is_string($id) && preg_match('/\A[0-7][0-9a-hjkmnp-tv-z]{25}\z/i', $id), 422);
         $row = DB::table('article_media_assets')->where('public_id', strtolower($id))->lockForUpdate()->first();
-        abort_unless($row !== null && $this->eligibility->blocker($row, $policy) === null, 422);
+        abort_unless($row !== null && $this->eligibility->blocker($row, $policy, requireCurrentEngine: true) === null, 422);
         $this->verifyBytes($row);
 
         return $row;
@@ -125,7 +125,7 @@ final class ArticleMediaReferences
             $policy = $this->eligibility->policy(true);
             foreach ($links as $link) {
                 $row = DB::table('article_media_assets')->where('public_id', $link['asset']['id'])->lockForUpdate()->first();
-                if ($row === null || $this->eligibility->snapshot($row) !== $link['asset'] || $this->eligibility->blocker($row, $policy) !== null) {
+                if ($row === null || $this->eligibility->snapshot($row) !== $link['asset'] || $this->eligibility->blocker($row, $policy, requireCurrentEngine: true) !== null) {
                     return ['media_not_released'];
                 }
                 $this->verifyBytes($row);

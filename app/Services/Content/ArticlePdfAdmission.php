@@ -9,6 +9,7 @@ use App\Services\EditorialPdfContentValidator;
 use App\Services\EditorialPdfScanner;
 use App\Support\EditorialPdfCapacity;
 use App\Support\MedicalContentPolicy;
+use App\Support\MedicalScannerPolicy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -41,7 +42,8 @@ final class ArticlePdfAdmission
             abort_unless((new \finfo(FILEINFO_MIME_TYPE))->buffer(fread($snapshot,65536))==='application/pdf',422);
             rewind($snapshot);
             $verdict=$this->scanner->scan($snapshot);
-            abort_unless($verdict->status===ReservationFileScanStatus::Clean&&hash_equals($expectedSha256,$verdict->checksumSha256),422);
+            abort_unless($verdict->status===ReservationFileScanStatus::Clean&&MedicalScannerPolicy::currentEngine($verdict->engineVersion)
+                &&hash_equals($expectedSha256,$verdict->checksumSha256),422);
             rewind($snapshot);
             $evidence=$verdict->auditFacts()+$this->validator->validate($snapshot,'application/pdf')
                 +['source_original_sha256'=>$originalSha256,'source_instance'=>$sourceInstance,'source_key'=>$sourceKey];

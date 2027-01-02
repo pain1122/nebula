@@ -27,14 +27,20 @@ class MedicalScannerCheckTest extends TestCase
                 $this->assertStringContainsString('EICAR-STANDARD-ANTIVIRUS-TEST-FILE', $content);
             }
 
-            return new MedicalScanVerdict($status, hash('sha256', $content), '1.5.4', '999999', now()->toIso8601String());
+            return new MedicalScanVerdict($status, hash('sha256', $content), '1.5.5', '999999', now()->toIso8601String());
         });
         $this->artisan('medical:scanner-check', ['--probe' => true])->assertSuccessful();
     }
 
     public function test_engine_that_marks_the_test_marker_clean_cannot_pass_acceptance(): void
     {
-        $this->mock(ClamdScanner::class)->shouldReceive('scan')->twice()->andReturnUsing(fn ($stream) => new MedicalScanVerdict(ReservationFileScanStatus::Clean, hash('sha256', stream_get_contents($stream)), '1.5.4', '999999', now()->toIso8601String()));
+        $this->mock(ClamdScanner::class)->shouldReceive('scan')->twice()->andReturnUsing(fn ($stream) => new MedicalScanVerdict(ReservationFileScanStatus::Clean, hash('sha256', stream_get_contents($stream)), '1.5.5', '999999', now()->toIso8601String()));
+        $this->artisan('medical:scanner-check', ['--probe' => true])->assertFailed();
+    }
+
+    public function test_previous_engine_cannot_pass_new_probe(): void
+    {
+        $this->mock(ClamdScanner::class)->shouldReceive('scan')->once()->andReturnUsing(fn ($stream) => new MedicalScanVerdict(ReservationFileScanStatus::Clean, hash('sha256', stream_get_contents($stream)), '1.5.4', '999999', now()->toIso8601String()));
         $this->artisan('medical:scanner-check', ['--probe' => true])->assertFailed();
     }
 

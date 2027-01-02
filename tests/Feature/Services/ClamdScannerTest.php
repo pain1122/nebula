@@ -34,7 +34,7 @@ class ClamdScannerTest extends TestCase
             $result = app(ClamdScanner::class)->scan($stream);
             $this->assertSame($status, $result->status);
             $this->assertSame(hash('sha256', $this->content()), $result->checksumSha256);
-            $this->assertSame('1.5.4', $result->engineVersion);
+            $this->assertSame('1.5.5', $result->engineVersion);
             $this->assertSame('999999', $result->databaseVersion);
             $this->assertArrayNotHasKey('signature', $result->auditFacts());
         }, str_contains($reply, "\0") ? 2 : 3);
@@ -43,9 +43,11 @@ class ClamdScannerTest extends TestCase
     public static function unsafeVersions(): array
     {
         return [
-            'stale definitions' => ['ClamAV 1.5.4/999999/'.gmdate('D M j H:i:s Y', time() - 172801)],
-            'future definitions' => ['ClamAV 1.5.4/999999/'.gmdate('D M j H:i:s Y', time() + 3600)],
+            'stale definitions' => ['ClamAV 1.5.5/999999/'.gmdate('D M j H:i:s Y', time() - 172801)],
+            'future definitions' => ['ClamAV 1.5.5/999999/'.gmdate('D M j H:i:s Y', time() + 3600)],
             'wrong engine' => ['ClamAV 1.5.3/999999/'.gmdate('D M j H:i:s Y')],
+            'previous engine' => ['ClamAV 1.5.4/999999/'.gmdate('D M j H:i:s Y')],
+            'relative timestamp' => ['ClamAV 1.5.5/999999/now'],
             'unknown version' => ['COMMAND UNAVAILABLE'],
         ];
     }
@@ -99,7 +101,7 @@ class ClamdScannerTest extends TestCase
 
     private function version(): string
     {
-        return 'ClamAV 1.5.4/999999/'.gmdate('D M j H:i:s Y');
+        return 'ClamAV 1.5.5/999999/'.gmdate('D M j H:i:s Y');
     }
 
     private function content(): string

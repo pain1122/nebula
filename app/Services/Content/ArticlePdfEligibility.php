@@ -4,6 +4,7 @@ namespace App\Services\Content;
 
 use App\Support\MedicalContentPolicy;
 use App\Support\MedicalContentProtocol;
+use App\Support\MedicalScannerPolicy;
 
 final class ArticlePdfEligibility
 {
@@ -24,7 +25,7 @@ final class ArticlePdfEligibility
             $validated=strtotime($asset->validated_at??'');
             $released=strtotime($asset->released_at??'');
             return ($evidence['scanner_engine']??null)==='clamav'
-                && ($evidence['scanner_version']??null)==='1.5.4'
+                && MedicalScannerPolicy::historicalEngine($evidence['scanner_version']??null)
                 && preg_match('/^[0-9]+$/D',$evidence['scanner_database_version']??'')===1
                 && ($evidence['scan_checksum_sha256']??null)===$asset->checksum_sha256
                 && in_array($evidence['source_instance']??null,['sapiba-edu-wordpress','sapiba-profile-wordpress','razavi-amoozeshsalamati-wordpress'],true)
@@ -42,6 +43,8 @@ final class ArticlePdfEligibility
     {
         if (!$this->released($asset)) return false;
         $evidence=json_decode($asset->validation_evidence,true,12,JSON_THROW_ON_ERROR);
-        return time()-strtotime($evidence['scanner_database_updated_at'])<=172800;
+        $updated=strtotime($evidence['scanner_database_updated_at']);
+        return MedicalScannerPolicy::currentEngine($evidence['scanner_version']??null)
+            && $updated!==false && MedicalScannerPolicy::freshAge(time(),$updated);
     }
 }

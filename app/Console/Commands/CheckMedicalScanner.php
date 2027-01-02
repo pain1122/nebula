@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Enums\ReservationFileScanStatus;
 use App\Services\ClamdScanner;
+use App\Support\MedicalScannerPolicy;
 use Illuminate\Console\Command;
 use Throwable;
 
@@ -29,14 +30,14 @@ class CheckMedicalScanner extends Command
                     fwrite($stream, $content);
                     rewind($stream);
                     $result = $scanner->scan($stream);
-                    if ($result->status !== $expected || ! hash_equals(hash('sha256', $content), $result->checksumSha256)) {
+                    if ($result->status !== $expected || ! MedicalScannerPolicy::currentEngine($result->engineVersion) || ! hash_equals(hash('sha256', $content), $result->checksumSha256)) {
                         throw new \RuntimeException('Synthetic scanner result is invalid.');
                     }
                 } finally {
                     fclose($stream);
                 }
             }
-            $this->info('Actual synthetic clean/EICAR checks passed with fresh ClamAV 1.5.4 definitions. No medical records or storage objects were accessed.');
+            $this->info('Actual synthetic clean/EICAR checks passed with fresh ClamAV '.MedicalScannerPolicy::CURRENT_ENGINE.' definitions. No medical records or storage objects were accessed.');
 
             return self::SUCCESS;
         } catch (Throwable) {
